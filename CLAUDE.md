@@ -1,0 +1,51 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Commands
+
+- `npm run dev` (alias `npm start`): local dev server via `wrangler dev`, default `http://localhost:8787`
+- `npm run deploy`: `wrangler deploy`
+- `npm test`: runs Vitest in watch mode; use `npx vitest run` for a single pass
+- `npx vitest run --project worker` / `npx vitest run --project node`: run one of the two test projects (see Testing)
+- `npx vitest run test/index.spec.ts -t "name"`: run one test by name
+- `npm run test:coverage`: single pass with v8 coverage for `src/` and `scripts/` (reports in `coverage/`)
+- `npm run lint`: oxlint (correctness rules are errors)
+- `npm run format` / `npm run format:check`: oxfmt (tabs, double quotes, printWidth 120)
+- `npx tsc --noEmit`: typecheck (no npm script for it)
+- `npm run cf-typegen`: regenerates `worker-configuration.d.ts`. Run after changing bindings in `wrangler.jsonc`.
+- `npm run register`: registers the slash commands with Discord via `tsx --env-file=.env scripts/register-commands.ts`. Required after adding, removing, or changing command definitions; the Worker does not do this at runtime. Uses `DISCORD_GUILD_ID` for guild scope when set, otherwise global scope. On success it prints each registered command with its ID and options.
+
+`.env` holds `DISCORD_APP_TOKEN`, `DISCORD_APP_PUBLIC_KEY`, `DISCORD_APP_ID`, `DISCORD_GUILD_ID`. Never print or copy its values.
+
+## Architecture
+
+This is a Cloudflare Worker (entry `src/index.ts`) with a Hono router that hosts a Discord bot built on the `discord-hono` library.
+
+- **Routing (`src/index.ts`)**: one Hono app. `GET /` is a health string, `POST /discord/interactions` delegates to the Discord handler, and `POST /roblox/boss-results` is a 501 stub.
+- **Discord layer (`src/Discord/`)**: the `/discord/interactions` route hands the raw request to `Discord.fetch`, which verifies the Discord signature and dispatches to a command. `src/Discord/index.ts` builds that handler with `factory.discord({ discordEnv })` (maps the `DISCORD_APP_*` env vars to the library's `PUBLIC_KEY`, `TOKEN`, `APPLICATION_ID`) and `.loader(Object.values(Commands))`.
+- **Shared factory (`src/Discord/init.ts`)**: a single `createFactory<{ Bindings: Env }>()` instance. Every command must be created with `factory.command(...)` from this module, and both the runtime handler and the registration script use it.
+- **Commands (`src/Discord/Commands/`)**: one file per command, each built from `makeSlashCommand`/`makeStringOption` and a handler that returns `c.res(...)`. Current commands are `Ping` and `Echo`. To add a command, create the file, add it to the `Commands` object in `Commands/index.ts`, add tests under `test/discord/commands/`, and run `npm run register`. That map feeds both the loader and the registration script, so a command missing there is neither served nor registered.
+- **Registration (`scripts/register-commands.ts`)**: runs outside the Worker in Node via `tsx`. It imports the same factory and command map from `src/` (via `factory.getCommands`), so it stays in sync with the runtime definitions.
+- **Env typing**: `Env` is a global type from the generated `worker-configuration.d.ts`, not from a local declaration. Changing bindings means running `cf-typegen`.
+- **Cloudflare specifics**: `AGENTS.md` requires fetching current Workers/Cloudflare docs before working on Workers APIs, bindings, or limits instead of relying on memory.
+
+## Testing
+
+Two Vitest projects are defined in `vitest.config.mts`:
+
+- **`worker`**: `test/**/*.spec.ts` excluding `test/node/**`. Runs inside workerd through `@cloudflare/vitest-plugin`, which reads `wrangler.jsonc`. Use `cloudflare:test` (`env`, `createExecutionContext`, `waitOnExecutionContext`) for Worker code.
+- **`node`**: `test/node/**/*.spec.ts`. Plain Node environment, for code under `scripts/` (e.g. `register-commands.spec.ts`).
+
+Shared helpers:
+
+- `test/helpers/discord.ts`: generates a real Ed25519 keypair (`createSigningKey`) and builds Discord-signed requests (`signedInteractionRequest`, which accepts a `timestamp` and a `signedBody` to simulate tampering), unsigned requests (`unsignedInteractionRequest`), and slash-command payloads (`slashCommandInteraction`).
+- `test/helpers/worker.ts`: `createDiscordHarness()` returns a `send` function that dispatches through the Worker's default export with an env whose `DISCORD_APP_PUBLIC_KEY` matches the harness key. Call it from `beforeAll`.
+
+Coverage today: `GET /`, the Discord interactions route (`test/discord/interactions.spec.ts`), the Ping and Echo commands, and the registration script. The Roblox route has no tests yet.
+
+## Lint and format notes
+
+- `.oxlintrc.json` and `.oxfmtrc.json` hold the lint and format config.
+- oxlint's `no-restricted-imports` rule forbids `discord-api-types/*` subpaths except `discord-api-types/v10`. Its error message says to import from `'./discord'`, which does not exist in this repo, so import from `discord-api-types/v10` directly.
+- `worker-configuration.d.ts` is excluded from oxfmt.
