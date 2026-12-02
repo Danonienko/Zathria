@@ -1,1 +1,55 @@
 GET http://localhost:8787
+
+###
+@robloxBossResultsToken = secret
+
+POST http://localhost:8787/roblox/boss-results
+Authorization: Bearer {{robloxBossResultsToken}}
+Content-Type: application/json
+
+{
+  "GameMode": "Legacy",
+  "TotalCasualties": 6,
+  "BossTime": 0,
+  "BossScore": 0,
+  "BossRank": 0,
+  "Team": {
+    "xKenis": {
+      "UserID": 17241219,
+      "Damage": 2500,
+      "Healing": 1000,
+      "Cash": 250,
+      "XP": 125,
+      "Contribution": 0.5,
+      "Casualties": 5,
+      "Loadout": [
+        "Linked Sword",
+        "Disintergrex",
+        "Fire Staff",
+        "Stud Staff",
+        "Primitive Whip",
+        "Repair Hammer"
+      ]
+    },
+    "Danonienko": {
+      "UserID": 73712025,
+      "Damage": 1250,
+      "Healing": 500,
+      "Cash": 500,
+      "XP": 250,
+      "Contribution": 0.25,
+      "Casualties": 1,
+      "Loadout": [
+        "Dynastal Insurrection"
+      ]
+    }
+  },
+  "Bonuses": [
+    "Boss Only",
+    "Boss Health"
+  ],
+  "Penalties": [
+    "Enemies Alive",
+    "BYF"
+  ]
+}
