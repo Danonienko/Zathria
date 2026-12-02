@@ -1,19 +1,38 @@
 {
-  "name": "zathria",
-  "version": "0.0.0",
-  "private": true,
-  "scripts": {
-    "deploy": "wrangler deploy",
-    "dev": "wrangler dev",
-    "start": "wrangler dev",
-    "test": "vitest",
-    "cf-typegen": "wrangler types"
-  },
-  "devDependencies": {
-    "@cloudflare/vitest-plugin": "^1.4.3",
-    "@types/node": "^26.6.11",
-    "typescript": "^5.5.2",
-    "vitest": "~5.0.3",
-    "wrangler": "^4.170.0"
-  }
+	"name": "zathria",
+	"version": "0.0.0",
+	"private": true,
+	"scripts": {
+		"deploy": "wrangler deploy",
+		"dev": "wrangler dev",
+		"start": "wrangler dev",
+		"test": "vitest",
+		"test:coverage": "vitest run --coverage",
+		"cf-typegen": "wrangler types",
+		"register": "tsx --env-file=.env scripts/register-commands.ts",
+		"lint": "oxlint",
+		"format": "oxfmt",
+		"format:check": "oxfmt --check"
+	},
+	"devDependencies": {
+		"@cloudflare/vitest-plugin": "^1.4.3",
+		"@types/node": "^26.6.11",
+		"@vitest/coverage-v8": "^5.0.5",
+		"discord-api-types": "^0.38.62",
+		"oxfmt": "^0.81.0",
+		"oxlint": "^1.96.0",
+		"tsx": "^4.23.15",
+		"typescript": "^5.5.2",
+		"vitest": "~5.0.3",
+		"wrangler": "^4.170.0"
+	},
+	"dependencies": {
+		"discord-hono": "^0.23.0",
+		"hono": "^4.13.23",
+		"http-status-codes": "^2.3.0"
+	},
+	"allowScripts": {
+		"esbuild@0.28.2": true,
+		"workerd@1.20261129.1": true
+	}
 }
