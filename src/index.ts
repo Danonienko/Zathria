@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { StatusCodes } from "http-status-codes";
 import Discord from "./Discord";
+import { requireRobloxBearerToken } from "./Roblox/auth";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -14,6 +15,8 @@ app.post("/discord/interactions", async (c) => {
 	}
 });
 
-app.post("/roblox/boss-results", (c) => c.json({ error: "Endpoint not implemented" }, StatusCodes.NOT_IMPLEMENTED));
+app.post("/roblox/boss-results", requireRobloxBearerToken, (c) =>
+	c.json({ error: "Endpoint not implemented" }, StatusCodes.NOT_IMPLEMENTED),
+);
 
 export default { ...app };
