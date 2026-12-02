@@ -1,18 +1,19 @@
-/**
- * Welcome to Cloudflare Workers! This is your first worker.
- *
- * - Run `npm run dev` in your terminal to start a development server
- * - Open a browser tab at http://localhost:8787/ to see your worker in action
- * - Run `npm run deploy` to publish your worker
- *
- * Bind resources to your worker in `wrangler.jsonc`. After adding bindings, a type definition for the
- * `Env` object can be regenerated with `npm run cf-typegen`.
- *
- * Learn more at https://developers.cloudflare.com/workers/
- */
+import { Hono } from "hono";
+import { StatusCodes } from "http-status-codes";
+import Discord from "./Discord";
 
-export default {
-	async fetch(request, env, ctx): Promise<Response> {
-		return new Response("Hello World!");
-	},
-} satisfies ExportedHandler<Env>;
+const app = new Hono<{ Bindings: Env }>();
+
+app.get("/", (c) => c.text("Hello World!", StatusCodes.OK));
+
+app.post("/discord/interactions", async (c) => {
+	try {
+		return await Discord.fetch(c.req.raw, c.env, c.executionCtx);
+	} catch (error) {
+		return c.json({ error }, StatusCodes.INTERNAL_SERVER_ERROR);
+	}
+});
+
+app.post("/roblox/boss-results", (c) => c.json({ error: "Endpoint not implemented" }, StatusCodes.NOT_IMPLEMENTED));
+
+export default { ...app };
