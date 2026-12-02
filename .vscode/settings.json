@@ -1,5 +1,7 @@
 {
 	"files.associations": {
 		"wrangler.json": "jsonc"
-	}
+	},
+	"oxc.enable.oxfmt": true,
+	"oxc.enable.oxlint": true
 }

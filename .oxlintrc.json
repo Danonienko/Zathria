@@ -1,0 +1,23 @@
+{
+	"$schema": "./node_modules/oxlint/configuration_schema.json",
+	"plugins": ["typescript", "unicorn", "oxc"],
+	"categories": {
+		"correctness": "error"
+	},
+	"rules": {
+		"no-restricted-imports": [
+			"error",
+			{
+				"patterns": [
+					{
+						"group": ["discord-api-types/*", "!discord-api-types/v10"],
+						"message": "Import Discord types from './discord' instead."
+					}
+				]
+			}
+		]
+	},
+	"env": {
+		"builtin": true
+	}
+}
