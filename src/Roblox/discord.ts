@@ -34,8 +34,8 @@ function buildTeamField(team: BossResults["Team"]) {
 }
 
 function buildEmbed(data: BossResults) {
-	const author = makeEmbedAuthor(`${data.BossName} (${data.GameMode})`).icon_url(ASSETS.bossIcon).toJSON();
-	const footer = makeEmbedFooter(FOOTER_TEXT).icon_url(ASSETS.footerIcon).toJSON();
+	const author = makeEmbedAuthor(`${data.BossName} (${data.GameMode})`).icon_url(ASSETS.Bosses.SirKadee).toJSON();
+	const footer = makeEmbedFooter(FOOTER_TEXT).icon_url(ASSETS.Misc.FooterIcon).toJSON();
 
 	const description = [
 		`Score: ${data.BossScore}`,
@@ -50,8 +50,8 @@ function buildEmbed(data: BossResults) {
 		.author(author)
 		.title("Boss Results")
 		.description(description)
-		.image({ url: ASSETS.modeImage })
-		.thumbnail({ url: ASSETS.rankThumbnail })
+		.image({ url: ASSETS.Modes.Legacy })
+		.thumbnail({ url: ASSETS.Ranks.SSS })
 		.footer(footer)
 		.fields([
 			buildTeamField(data.Team),
@@ -65,7 +65,7 @@ function buildEmbed(data: BossResults) {
 export function buildBossResultsWebhookBody(data: BossResults): RESTPostAPIWebhookWithTokenJSONBody {
 	return {
 		username: BOT_USERNAME,
-		avatar_url: ASSETS.botAvatar,
+		avatar_url: ASSETS.Misc.BotAvatar,
 		allowed_mentions: { parse: [] },
 		embeds: [buildEmbed(data)],
 	};
