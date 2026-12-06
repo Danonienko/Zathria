@@ -21,7 +21,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Never print, copy, or commit any secret or `.env` value.
 
-- **`.env` (local only)**: holds `DISCORD_APP_TOKEN`, `DISCORD_APP_PUBLIC_KEY`, `DISCORD_APP_ID`, `DISCORD_GUILD_ID`. Used by `npm run register` (`tsx --env-file=.env`) and read by `wrangler dev` for local development. Wrangler does not upload `.env` on deploy.
+- **`.env` (local only)**: holds `DISCORD_APP_TOKEN`, `DISCORD_APP_PUBLIC_KEY`, `DISCORD_APP_ID`, `DISCORD_GUILD_ID`, and `ROBLOX_BOSS_RESULTS_TOKEN`. Used by `npm run register` and `npm run sync:emojis` (both `tsx --env-file=.env`) and read by `wrangler dev` for local development. Wrangler does not upload `.env` on deploy.
 - **`.dev.vars`**: do not create one in this repo. When it exists, `wrangler dev` skips `.env` entirely, so local secrets go in `.env` alongside the Discord values.
 - **Production secrets**: set with `npx wrangler secret put <NAME>` (one per name, prompts for the value). Secrets persist across `npm run deploy`. Required names: `DISCORD_APP_TOKEN`, `ROBLOX_BOSS_RESULTS_TOKEN`. `DISCORD_GUILD_ID` is not needed in production. `DISCORD_APP_PUBLIC_KEY` and `DISCORD_APP_ID` are not secrets (both are public in the Dev Portal), so they live in the `vars` block of `wrangler.jsonc`, read by `src/Discord/index.ts` at runtime. Never set them as secrets too: Wrangler rejects a deploy where a secret and a var share a name. Also never put them in `.env.production`.
 - **Templates**: `.env.example` lists every variable name with empty values and is committed. Copy it to `.env` for local dev and to `.env.production` for production; both real files are git-ignored. Fill in values only in the real files, never in the example.
@@ -54,7 +54,7 @@ Always run tests with coverage: use `npm run test:coverage` (or `npx vitest run 
 Two Vitest projects are defined in `vitest.config.mts`:
 
 - **`worker`**: `test/**/*.spec.ts` excluding `test/node/**`. Runs inside workerd through `@cloudflare/vitest-plugin`, which reads `wrangler.jsonc`. Use `cloudflare:test` (`env`, `createExecutionContext`, `waitOnExecutionContext`) for Worker code.
-- **`node`**: `test/node/**/*.spec.ts`. Plain Node environment, for code under `scripts/` (e.g. `register-commands.spec.ts`).
+- **`node`**: `test/node/**/*.spec.ts`. Plain Node environment, for code under `scripts/` (`register-commands.spec.ts`, `sync-weapon-emojis.spec.ts`).
 
 Shared helpers:
 
@@ -62,15 +62,17 @@ Shared helpers:
 - `test/helpers/worker.ts`: `createDiscordHarness()` returns a `send` function that dispatches through the Worker's default export with an env whose `DISCORD_APP_PUBLIC_KEY` matches the harness key. Call it from `beforeAll`.
 
 - `test/roblox/boss-results.spec.ts`: bearer-token authorization, payload validation, and bot delivery to the channel for `POST /roblox/boss-results`. It injects a known token and channel ID through the test env and mocks `fetch`, so Discord is never called.
+- `test/roblox/weapon-emojis.spec.ts`: bearer-token authorization, the emoji map, and Discord failures for `GET /roblox/weapon-emojis`, plus the `buildWeaponEmojiMap` helper.
 - `test/roblox/zod.spec.ts`: the boss-results zod schemas.
+- `test/roblox/ranks.spec.ts`: the `EnumBossRank` wire values and the rank thumbnail map.
 
-Coverage today: `GET /`, the Discord interactions route (`test/discord/interactions.spec.ts`), the Ping and Echo commands, the registration script, the Roblox zod schemas, and the boss-results endpoint. Bearer-token auth has no separate spec; it is tested inside `test/roblox/boss-results.spec.ts`.
+Coverage today: `GET /`, the Discord interactions route (`test/discord/interactions.spec.ts`), the Ping and Echo commands, the registration script, the emoji sync script, the Roblox zod schemas, the rank map, and both Roblox routes. Bearer-token auth has no separate spec; it is tested inside `test/roblox/boss-results.spec.ts` and `test/roblox/weapon-emojis.spec.ts`. Coverage excludes generated files (`src/**/*.generated.ts`) and the direct-run guards in the scripts, which are marked with `v8 ignore`.
 
 ## Lint and format notes
 
 - `.oxlintrc.json` and `.oxfmtrc.json` hold the lint and format config.
 - oxlint's `no-restricted-imports` rule forbids `discord-api-types/*` subpaths except `discord-api-types/v10`. Its error message says to import from `'./discord'`, which does not exist in this repo, so import from `discord-api-types/v10` directly.
-- `worker-configuration.d.ts` is excluded from oxfmt.
+- `worker-configuration.d.ts` and `src/Roblox/weapon-emojis.generated.ts` are excluded from oxfmt. The generated emoji map is written by `npm run sync:emojis`, so do not format or hand-edit it.
 
 ## Git
 
