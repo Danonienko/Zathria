@@ -5,5 +5,5 @@
 	"semi": true,
 	"useTabs": true,
 	"sortPackageJson": false,
-	"ignorePatterns": ["worker-configuration.d.ts"]
+	"ignorePatterns": ["worker-configuration.d.ts", "src/Roblox/weapon-emojis.generated.ts"]
 }
