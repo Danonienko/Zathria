@@ -1,7 +1,7 @@
 import type { Context } from "hono";
 import { StatusCodes } from "http-status-codes";
-import { BossResultsSchema } from "./zod";
-import { sendBossResults } from "./discord";
+import { BossResultsSchema } from "../zod";
+import { sendBossResults } from "../discord";
 
 /** Handles POST /roblox/boss-results. Expects the bearer-token middleware to run first. */
 export async function postBossResults(c: Context<{ Bindings: Env }>) {
