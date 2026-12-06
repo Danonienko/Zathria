@@ -14,7 +14,7 @@ const EMOJIS_URL = `https://discord.com/api/v10/applications/${APP_ID}/emojis`;
 
 const configuredEnv = {
 	...env,
-	ROBLOX_BOSS_RESULTS_TOKEN: TOKEN,
+	ROBLOX_TOKEN: TOKEN,
 	DISCORD_APP_TOKEN: BOT_TOKEN,
 	DISCORD_APP_ID: APP_ID,
 } as Env;

@@ -13,7 +13,7 @@ const MESSAGES_URL = `https://discord.com/api/v10/channels/${CHANNEL_ID}/message
 // The test env has no secrets, so inject known values for these tests.
 const configuredEnv = {
 	...env,
-	ROBLOX_BOSS_RESULTS_TOKEN: TOKEN,
+	ROBLOX_TOKEN: TOKEN,
 	DISCORD_APP_TOKEN: BOT_TOKEN,
 	DISCORD_BOSS_CHANNEL_ID: CHANNEL_ID,
 } as Env;
@@ -91,7 +91,7 @@ describe("POST /roblox/boss-results: bearer token authorization", () => {
 	});
 
 	it("returns 500 when the token secret is not configured", async () => {
-		const unconfigured = { ...env, ROBLOX_BOSS_RESULTS_TOKEN: undefined } as unknown as Env;
+		const unconfigured = { ...env, ROBLOX_TOKEN: undefined } as unknown as Env;
 
 		const response = await postBossResults({ headers: { Authorization: `Bearer ${TOKEN}` }, testEnv: unconfigured });
 
@@ -99,7 +99,7 @@ describe("POST /roblox/boss-results: bearer token authorization", () => {
 	});
 
 	it("returns 500 when the configured token secret is an empty string", async () => {
-		const emptyToken = { ...env, ROBLOX_BOSS_RESULTS_TOKEN: "" } as Env;
+		const emptyToken = { ...env, ROBLOX_TOKEN: "" } as Env;
 
 		const response = await postBossResults({ headers: { Authorization: "Bearer " }, testEnv: emptyToken });
 
