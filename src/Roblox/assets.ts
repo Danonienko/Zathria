@@ -19,7 +19,15 @@ export const ASSETS = {
 	},
 	Weapons: {},
 	Modes: {
+		Casual: `${ASSET_BASE_URL}/modes/Casual.png`,
+		Normal: `${ASSET_BASE_URL}/modes/Normal.png`,
 		Legacy: `${ASSET_BASE_URL}/modes/Legacy.png`,
+		Competitive: `${ASSET_BASE_URL}/modes/Competitive.png`,
+		DMD: `${ASSET_BASE_URL}/modes/DMD.png`,
+		Hyperstyle: `${ASSET_BASE_URL}/modes/Hyperstyle.png`,
+		RushHour: `${ASSET_BASE_URL}/modes/RushHour.png`,
+		CMC: `${ASSET_BASE_URL}/modes/CMC.png`,
+		Custom: `${ASSET_BASE_URL}/modes/Custom.png`,
 	},
 	Misc: {
 		BotAvatar: `${ASSET_BASE_URL}/misc/Zathria2023.png`,
