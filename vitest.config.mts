@@ -6,6 +6,8 @@ export default defineConfig({
 		coverage: {
 			provider: "v8",
 			include: ["src/**/*.ts", "scripts/**/*.ts"],
+			// Generated data (e.g. the emoji map) has no logic worth covering.
+			exclude: ["src/**/*.generated.ts"],
 			reporter: ["text", "html", "lcov"],
 		},
 		projects: [
