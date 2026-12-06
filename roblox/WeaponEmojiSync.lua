@@ -2,12 +2,12 @@
 -- into a ModuleScript named WeaponEmojis in ServerStorage.
 --
 -- The Worker holds the Discord bot token and lists the application's emojis, so this plugin only needs the
--- Roblox bearer token (ROBLOX_BOSS_RESULTS_TOKEN).
+-- Roblox bearer token (ROBLOX_TOKEN).
 --
 -- Setup:
 --   1. Copy this file into your local Studio Plugins folder, e.g. %LOCALAPPDATA%\Roblox\Plugins.
 --   2. In Game Settings -> Security, enable "Allow HTTP Requests".
---   3. Click "Set Roblox Token" and paste ROBLOX_BOSS_RESULTS_TOKEN. The token is saved with plugin:SetSetting,
+--   3. Click "Set Roblox Token" and paste ROBLOX_TOKEN. The token is saved with plugin:SetSetting,
 --      which keeps it on this machine only. It is never written to a file or to the place.
 --   4. Click "Sync Weapon Emojis". Re-run it after uploading or renaming emojis in the Developer Portal.
 --
@@ -116,7 +116,7 @@ hint.BackgroundTransparency = 1
 hint.TextWrapped = true
 hint.TextXAlignment = Enum.TextXAlignment.Left
 hint.TextColor3 = Color3.fromRGB(220, 220, 220)
-hint.Text = "Paste ROBLOX_BOSS_RESULTS_TOKEN. It is saved on this machine only."
+hint.Text = "Paste ROBLOX_TOKEN. It is saved on this machine only."
 hint.Parent = root
 
 local input = Instance.new("TextBox")
