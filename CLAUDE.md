@@ -56,3 +56,7 @@ Coverage today: `GET /`, the Discord interactions route (`test/discord/interacti
 - `.oxlintrc.json` and `.oxfmtrc.json` hold the lint and format config.
 - oxlint's `no-restricted-imports` rule forbids `discord-api-types/*` subpaths except `discord-api-types/v10`. Its error message says to import from `'./discord'`, which does not exist in this repo, so import from `discord-api-types/v10` directly.
 - `worker-configuration.d.ts` is excluded from oxfmt.
+
+## Git
+
+- When asked to commit all changes, always commit in logical chunks (group related changes into separate commits) rather than a single commit containing everything.
