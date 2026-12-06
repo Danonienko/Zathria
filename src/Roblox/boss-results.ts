@@ -1,7 +1,7 @@
 import type { Context } from "hono";
 import { StatusCodes } from "http-status-codes";
-import { sendBossResultsEmbed } from "./discord";
 import { BossResultsSchema } from "./zod";
+import { sendBossResults } from "./discord";
 
 /** Handles POST /roblox/boss-results. Expects the bearer-token middleware to run first. */
 export async function postBossResults(c: Context<{ Bindings: Env }>) {
@@ -26,12 +26,15 @@ export async function postBossResults(c: Context<{ Bindings: Env }>) {
 	}
 
 	try {
-		const discordResponse = await sendBossResultsEmbed(webhookUrl, parsed.data);
-		if (discordResponse.ok) {
+		const response = await sendBossResults(webhookUrl, parsed.data);
+		if (response.ok) {
 			return c.json({ status: "ok" }, StatusCodes.OK);
 		}
-	} catch {
-		// Network failure: fall through to the same 502 as a rejected webhook call.
+		// Discord's error body explains why it rejected the embed; log it for `wrangler tail` rather than
+		// exposing it to the caller.
+		console.error("Discord rejected boss results webhook", response.status, await response.text());
+	} catch (error) {
+		console.error("Failed to reach Discord boss results webhook", error);
 	}
 
 	return c.json({ error: "Failed to deliver boss results to Discord" }, StatusCodes.BAD_GATEWAY);

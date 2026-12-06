@@ -17,7 +17,10 @@ const configuredEnv = {
 
 const validPayload = {
 	GameMode: "Legacy",
+	BossName: "Sir Kadee",
 	TotalCasualties: 6,
+	TotalDamage: 2500,
+	PeakDPS: 300,
 	BossTime: 120,
 	BossScore: 5000,
 	BossRank: 2,
@@ -157,38 +160,58 @@ describe("POST /roblox/boss-results: Discord delivery", () => {
 		const sent = JSON.parse(init.body as string);
 		expect(sent.allowed_mentions).toEqual({ parse: [] });
 		expect(sent.embeds).toHaveLength(1);
-		expect(sent.embeds[0].title).toBe("Boss Results: Legacy");
-		expect(sent.embeds[0].description).toContain("xKenis");
-		expect(sent.embeds[0].fields).toContainEqual({ name: "Bonuses", value: "Boss Only", inline: false });
-		expect(sent.embeds[0].fields).toContainEqual({ name: "Penalties", value: "BYF", inline: false });
+		expect(sent.embeds[0].author.name).toBe("Sir Kadee (Legacy)");
+		expect(sent.embeds[0].title).toBe("Boss Results");
+		expect(sent.embeds[0].description).toContain("Damage Dealt: 2500");
+		expect(sent.embeds[0].fields).toContainEqual(expect.objectContaining({ name: "Team Composition" }));
+		expect(sent.embeds[0].fields).toContainEqual({ name: "Bonuses", value: "Boss Only" });
+		expect(sent.embeds[0].fields).toContainEqual({ name: "Penalties", value: "BYF" });
 	});
 
-	it("shows None for empty bonus and penalty lists", async () => {
+	it("shows None for empty bonus, penalty, and team lists", async () => {
 		const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
-		const payload = { ...validPayload, Bonuses: [], Penalties: [] };
+		const payload = { ...validPayload, Team: {}, Bonuses: [], Penalties: [] };
 
 		await postBossResults({ headers: authorized, body: JSON.stringify(payload) });
 
 		const sent = JSON.parse((fetchSpy.mock.calls[0] as [string, RequestInit])[1].body as string);
-		expect(sent.embeds[0].fields).toContainEqual({ name: "Bonuses", value: "None", inline: false });
-		expect(sent.embeds[0].fields).toContainEqual({ name: "Penalties", value: "None", inline: false });
+		expect(sent.embeds[0].fields).toContainEqual({ name: "Team Composition", value: "None" });
+		expect(sent.embeds[0].fields).toContainEqual({ name: "Bonuses", value: "None" });
+		expect(sent.embeds[0].fields).toContainEqual({ name: "Penalties", value: "None" });
 	});
 
-	it("returns 502 when Discord rejects the webhook call", async () => {
-		vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("nope", { status: 404 }));
+	it("keeps the team field within Discord's 1024-character limit", async () => {
+		const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
+		const team = Object.fromEntries(
+			Array.from({ length: 20 }, (_, i) => [`Player${i}`, { ...validPayload.Team.xKenis, UserID: i }]),
+		);
+
+		await postBossResults({ headers: authorized, body: JSON.stringify({ ...validPayload, Team: team }) });
+
+		const sent = JSON.parse((fetchSpy.mock.calls[0] as [string, RequestInit])[1].body as string);
+		const teamField = sent.embeds[0].fields.find((f: { name: string }) => f.name === "Team Composition");
+		expect(teamField.value.length).toBeLessThanOrEqual(1024);
+	});
+
+	it("returns 502 and logs Discord's error body when Discord rejects the webhook call", async () => {
+		vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response('{"code":50035}', { status: 400 }));
+		const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
 		const response = await postBossResults({ headers: authorized, body: JSON.stringify(validPayload) });
 
 		expect(response.status).toBe(502);
 		expect(await response.json()).toEqual({ error: "Failed to deliver boss results to Discord" });
+		expect(errorSpy).toHaveBeenCalledWith(expect.any(String), 400, '{"code":50035}');
 	});
 
 	it("returns 502 when the request to Discord fails at the network level", async () => {
 		vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("network down"));
+		vi.spyOn(console, "error").mockImplementation(() => {});
 
 		const response = await postBossResults({ headers: authorized, body: JSON.stringify(validPayload) });
 
 		expect(response.status).toBe(502);
+		expect(await response.json()).toEqual({ error: "Failed to deliver boss results to Discord" });
 	});
 
 	it("returns 500 without calling Discord when the webhook URL is not configured", async () => {

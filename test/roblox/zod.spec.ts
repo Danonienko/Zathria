@@ -14,7 +14,10 @@ const validPlayer = {
 
 const validResults = {
 	GameMode: "Boss",
+	BossName: "Sir Kadee",
 	TotalCasualties: 2,
+	TotalDamage: 1000,
+	PeakDPS: 250,
 	BossTime: 312.5,
 	BossScore: 9000,
 	BossRank: 1,
@@ -54,6 +57,11 @@ describe("BossResultsSchema", () => {
 	it("rejects a team entry that is not a valid player", () => {
 		const result = BossResultsSchema.safeParse({ ...validResults, Team: { "123": { UserID: 123 } } });
 		expect(result.success).toBe(false);
+	});
+
+	it("rejects a missing BossName", () => {
+		const { BossName: _omitted, ...rest } = validResults;
+		expect(BossResultsSchema.safeParse(rest).success).toBe(false);
 	});
 
 	it("rejects a non-string GameMode", () => {

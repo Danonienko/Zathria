@@ -10,6 +10,9 @@ Content-Type: application/json
 {
   "GameMode": "Legacy",
   "TotalCasualties": 6,
+  "TotalDamage": 0,
+  "PeakDPS": 0,
+  "BossName": "Sir Kadee",
   "BossTime": 0,
   "BossScore": 0,
   "BossRank": 0,

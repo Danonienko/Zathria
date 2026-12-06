@@ -16,7 +16,10 @@ export const PlayerDataSchema = z
 export const BossResultsSchema = z
 	.object({
 		GameMode: z.string(),
+		BossName: z.string(),
 		TotalCasualties: z.number(),
+		TotalDamage: z.number(),
+		PeakDPS: z.number(),
 		BossTime: z.number(),
 		BossScore: z.number(),
 		BossRank: z.number(),
