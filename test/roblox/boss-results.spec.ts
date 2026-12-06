@@ -3,16 +3,19 @@ import { afterEach, describe, it, expect, vi } from "vitest";
 import worker from "../../src/index";
 
 // Covers POST /roblox/boss-results: bearer-token authorization, payload validation, and delivery
-// of the embed to the Discord webhook. Discord is never called for real: fetch is mocked.
+// of the embed to the boss-results channel as the bot. Discord is never called for real: fetch is mocked.
 
 const TOKEN = "test-roblox-boss-token";
-const WEBHOOK_URL = "https://discord.com/api/webhooks/test-id/test-token";
+const BOT_TOKEN = "test-discord-bot-token";
+const CHANNEL_ID = "123456789012345678";
+const MESSAGES_URL = `https://discord.com/api/v10/channels/${CHANNEL_ID}/messages`;
 
 // The test env has no secrets, so inject known values for these tests.
 const configuredEnv = {
 	...env,
 	ROBLOX_BOSS_RESULTS_TOKEN: TOKEN,
-	DISCORD_WEBHOOK_URL: WEBHOOK_URL,
+	DISCORD_APP_TOKEN: BOT_TOKEN,
+	DISCORD_BOSS_CHANNEL_ID: CHANNEL_ID,
 } as Env;
 
 const validPayload = {
@@ -134,7 +137,7 @@ describe("POST /roblox/boss-results: payload validation", () => {
 		expect(body.issues[0].message).toBeTruthy();
 	});
 
-	it("does not call the Discord webhook when validation fails", async () => {
+	it("does not call Discord when validation fails", async () => {
 		const fetchSpy = vi.spyOn(globalThis, "fetch");
 
 		await postBossResults({ headers: authorized, body: "{}" });
@@ -144,8 +147,8 @@ describe("POST /roblox/boss-results: payload validation", () => {
 });
 
 describe("POST /roblox/boss-results: Discord delivery", () => {
-	it("posts an embed to the configured webhook and returns 200", async () => {
-		const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
+	it("posts an embed to the configured channel as the bot and returns 200", async () => {
+		const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 200 }));
 
 		const response = await postBossResults({ headers: authorized, body: JSON.stringify(validPayload) });
 
@@ -154,8 +157,9 @@ describe("POST /roblox/boss-results: Discord delivery", () => {
 		expect(fetchSpy).toHaveBeenCalledTimes(1);
 
 		const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
-		expect(url).toBe(WEBHOOK_URL);
+		expect(url).toBe(MESSAGES_URL);
 		expect(init.method).toBe("POST");
+		expect(new Headers(init.headers).get("Authorization")).toBe(`Bot ${BOT_TOKEN}`);
 
 		const sent = JSON.parse(init.body as string);
 		expect(sent.allowed_mentions).toEqual({ parse: [] });
@@ -169,7 +173,7 @@ describe("POST /roblox/boss-results: Discord delivery", () => {
 	});
 
 	it("shows None for empty bonus, penalty, and team lists", async () => {
-		const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
+		const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 200 }));
 		const payload = { ...validPayload, Team: {}, Bonuses: [], Penalties: [] };
 
 		await postBossResults({ headers: authorized, body: JSON.stringify(payload) });
@@ -181,7 +185,7 @@ describe("POST /roblox/boss-results: Discord delivery", () => {
 	});
 
 	it("keeps the team field within Discord's 1024-character limit", async () => {
-		const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
+		const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 200 }));
 		const team = Object.fromEntries(
 			Array.from({ length: 20 }, (_, i) => [`Player${i}`, { ...validPayload.Team.xKenis, UserID: i }]),
 		);
@@ -193,7 +197,7 @@ describe("POST /roblox/boss-results: Discord delivery", () => {
 		expect(teamField.value.length).toBeLessThanOrEqual(1024);
 	});
 
-	it("returns 502 and logs Discord's error body when Discord rejects the webhook call", async () => {
+	it("returns 502 and logs Discord's error body when Discord rejects the message", async () => {
 		vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response('{"code":50035}', { status: 400 }));
 		const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
@@ -214,9 +218,23 @@ describe("POST /roblox/boss-results: Discord delivery", () => {
 		expect(await response.json()).toEqual({ error: "Failed to deliver boss results to Discord" });
 	});
 
-	it("returns 500 without calling Discord when the webhook URL is not configured", async () => {
+	it("returns 500 without calling Discord when the bot token is not configured", async () => {
 		const fetchSpy = vi.spyOn(globalThis, "fetch");
-		const unconfigured = { ...configuredEnv, DISCORD_WEBHOOK_URL: undefined } as unknown as Env;
+		const unconfigured = { ...configuredEnv, DISCORD_APP_TOKEN: undefined } as unknown as Env;
+
+		const response = await postBossResults({
+			headers: authorized,
+			body: JSON.stringify(validPayload),
+			testEnv: unconfigured,
+		});
+
+		expect(response.status).toBe(500);
+		expect(fetchSpy).not.toHaveBeenCalled();
+	});
+
+	it("returns 500 without calling Discord when the channel ID is not configured", async () => {
+		const fetchSpy = vi.spyOn(globalThis, "fetch");
+		const unconfigured = { ...configuredEnv, DISCORD_BOSS_CHANNEL_ID: undefined } as unknown as Env;
 
 		const response = await postBossResults({
 			headers: authorized,

@@ -20,21 +20,24 @@ export async function postBossResults(c: Context<{ Bindings: Env }>) {
 		return c.json({ error: "Invalid boss results payload", issues }, StatusCodes.BAD_REQUEST);
 	}
 
-	const webhookUrl = c.env.DISCORD_WEBHOOK_URL;
-	if (!webhookUrl) {
-		return c.json({ error: "Discord `boss-results` webhook is not configured" }, StatusCodes.INTERNAL_SERVER_ERROR);
+	const { DISCORD_APP_TOKEN: botToken, DISCORD_BOSS_CHANNEL_ID: channelId } = c.env;
+	if (!botToken || !channelId) {
+		return c.json(
+			{ error: "Discord boss results bot or channel is not configured" },
+			StatusCodes.INTERNAL_SERVER_ERROR,
+		);
 	}
 
 	try {
-		const response = await sendBossResults(webhookUrl, parsed.data);
+		const response = await sendBossResults(botToken, channelId, parsed.data);
 		if (response.ok) {
 			return c.json({ status: "ok" }, StatusCodes.OK);
 		}
 		// Discord's error body explains why it rejected the embed; log it for `wrangler tail` rather than
 		// exposing it to the caller.
-		console.error("Discord rejected boss results webhook", response.status, await response.text());
+		console.error("Discord rejected boss results message", response.status, await response.text());
 	} catch (error) {
-		console.error("Failed to reach Discord boss results webhook", error);
+		console.error("Failed to reach Discord to post boss results", error);
 	}
 
 	return c.json({ error: "Failed to deliver boss results to Discord" }, StatusCodes.BAD_GATEWAY);

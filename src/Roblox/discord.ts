@@ -1,5 +1,5 @@
-import { makeEmbed, makeEmbedAuthor, makeEmbedField, makeEmbedFooter, webhook } from "discord-hono";
-import type { RESTPostAPIWebhookWithTokenJSONBody } from "discord-api-types/v10";
+import { createRest, makeEmbed, makeEmbedAuthor, makeEmbedField, makeEmbedFooter } from "discord-hono";
+import type { RESTPostAPIChannelMessageJSONBody } from "discord-api-types/v10";
 import type { BossResults, PlayerData } from "./zod";
 import { ASSETS } from "./assets";
 
@@ -7,14 +7,21 @@ import { ASSETS } from "./assets";
 const FIELD_VALUE_LIMIT = 1024;
 const NONE = "None";
 
-const BOT_USERNAME = "Zathria";
 const FOOTER_TEXT = "Defend the Statue • Version: v0.9.0 WIP (ID: 0)";
 const EMBED_COLOR = 0xff33; // 65331
 
+/**
+ * Returns `text` unchanged if it is at most `limit` characters. Otherwise cuts it to `limit - 1` characters and
+ * appends an ellipsis, so the result is exactly `limit` characters long.
+ */
 function truncate(text: string, limit: number): string {
 	return text.length <= limit ? text : `${text.slice(0, limit - 1)}…`;
 }
 
+/**
+ * Joins items with ", " for use as an embed field value, truncated to Discord's field value limit.
+ * Returns `NONE` ("None") when the list is empty.
+ */
 function joinOrNone(items: readonly string[]): string {
 	return items.length > 0 ? truncate(items.join(", "), FIELD_VALUE_LIMIT) : NONE;
 }
@@ -61,17 +68,19 @@ function buildEmbed(data: BossResults) {
 		.toJSON();
 }
 
-/** Builds the webhook body for a boss-results payload. Mentions are disabled so player names never ping. */
-export function buildBossResultsWebhookBody(data: BossResults): RESTPostAPIWebhookWithTokenJSONBody {
+/** Builds the channel message body for a boss-results payload. Mentions are disabled so player names never ping. */
+export function buildBossResultsMessageBody(data: BossResults): RESTPostAPIChannelMessageJSONBody {
 	return {
-		username: BOT_USERNAME,
-		avatar_url: ASSETS.Misc.BotAvatar,
 		allowed_mentions: { parse: [] },
 		embeds: [buildEmbed(data)],
 	};
 }
 
-/** Posts the boss-results embed to a Discord webhook. Returns the raw Discord response so the caller can check `ok`. */
-export function sendBossResults(webhookUrl: string, data: BossResults) {
-	return webhook(webhookUrl, buildBossResultsWebhookBody(data));
+/**
+ * Posts the boss-results embed to a channel as the bot. Bot messages are the only path that renders
+ * application emoji. Returns the raw Discord response so the caller can check `ok`.
+ */
+export function sendBossResults(botToken: string, channelId: string, data: BossResults) {
+	const rest = createRest(botToken);
+	return rest("POST", "/channels/{channel.id}/messages", [channelId], buildBossResultsMessageBody(data));
 }
