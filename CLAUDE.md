@@ -68,6 +68,14 @@ Shared helpers:
 
 Coverage today: `GET /`, the Discord interactions route (`test/discord/interactions.spec.ts`), the Ping and Echo commands, the registration script, the emoji sync script, the Roblox zod schemas, the rank map, and both Roblox routes. Bearer-token auth has no separate spec; it is tested inside `test/roblox/boss-results.spec.ts` and `test/roblox/weapon-emojis.spec.ts`. Coverage excludes generated files (`src/**/*.generated.ts`) and the direct-run guards in the scripts, which are marked with `v8 ignore`.
 
+## Roblox Studio plugin (`roblox/`)
+
+- `roblox/WeaponEmojiSync.lua` is a Studio plugin, not part of the Worker build. It adds a "Zathria" toolbar with two buttons: **Set Roblox Token** and **Sync Weapon Emojis**. Sync calls `GET /roblox/weapon-emojis` and writes the map into a `WeaponEmojis` ModuleScript in `ServerStorage`.
+- The Roblox bearer token is saved with `plugin:SetSetting`, so it stays on the machine running Studio. Never write it into the file, the repo, or the place. The file in the repo must keep its token placeholder.
+- The plugin needs **Allow HTTP Requests** enabled in Game Settings → Security. It sends only the `Authorization` header, since Roblox rejects a custom `User-Agent`.
+- The Luau is not typechecked, linted, formatted, or tested by this repo's tooling. Verify changes by running the plugin in Studio.
+- The Worker URL in the plugin is hardcoded to production. Changing it to the dev server is not supported because Studio requests to localhost are unverified.
+
 ## Lint and format notes
 
 - `.oxlintrc.json` and `.oxfmtrc.json` hold the lint and format config.
