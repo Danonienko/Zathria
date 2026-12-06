@@ -1,8 +1,8 @@
 import process from "node:process";
 import { afterEach, beforeEach, describe, it, expect, vi, type MockInstance } from "vitest";
 
-// The script calls main() as soon as it is imported, so each test re-imports it
-// after setting the environment it should see. `register` is stubbed so no request reaches Discord.
+// Importing the script does not run it, so each test re-imports it after setting the environment
+// it should see, then calls run(). `register` is stubbed so no request reaches Discord.
 const { register } = vi.hoisted(() => ({ register: vi.fn() }));
 
 vi.mock("discord-hono", async (importOriginal) => ({
@@ -31,7 +31,8 @@ let info: MockInstance<typeof console.info>;
 let error: MockInstance<typeof console.error>;
 
 async function loadScript(): Promise<void> {
-	await import("../../scripts/register-commands");
+	const { run } = await import("../../scripts/register-commands");
+	await run();
 }
 
 function infoOutput(): string {

@@ -1,3 +1,4 @@
+import { pathToFileURL } from "node:url";
 import { register } from "discord-hono";
 import type { APIApplicationCommand } from "discord-api-types/v10";
 import factory from "../src/Discord/init";
@@ -42,7 +43,17 @@ export async function main(): Promise<void> {
 	}
 }
 
-main().catch((error: unknown) => {
-	console.error(error);
-	process.exitCode = 1;
-});
+/** Runs the registration and reports any unexpected failure as a non-zero exit code. */
+export function run(): Promise<void> {
+	return main().catch((error: unknown) => {
+		console.error(error);
+		process.exitCode = 1;
+	});
+}
+
+// Run only when executed directly, so the spec can import the functions without side effects.
+/* v8 ignore start -- only runs when launched from the command line; tests call run() instead */
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+	void run();
+}
+/* v8 ignore stop */
