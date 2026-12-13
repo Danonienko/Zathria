@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import { StatusCodes } from "http-status-codes";
-import Discord from "./index";
+import Discord from "../app";
 
 /** Handles POST /discord/interactions by delegating signed requests to the Discord handler. */
 export async function postDiscordInteractions(c: Context<{ Bindings: Env }>) {

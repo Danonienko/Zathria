@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { signedInteractionRequest, slashCommandInteraction } from "../../helpers/discord";
 import { createDiscordHarness, type DiscordHarness } from "../../helpers/worker";
 
-// /echo: src/Discord/Commands/Echo.ts
+// /echo: src/Discord/app/Commands/echo.ts
 
 let discord: DiscordHarness;
 

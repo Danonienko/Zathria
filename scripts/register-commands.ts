@@ -1,8 +1,8 @@
 import { pathToFileURL } from "node:url";
 import { register } from "discord-hono";
 import type { APIApplicationCommand } from "discord-api-types/v10";
-import factory from "../src/Discord/init";
-import Commands from "../src/Discord/Commands";
+import factory from "../src/Discord/app/init";
+import Commands from "../src/Discord/app/Commands";
 
 function describeCommand(command: APIApplicationCommand): string {
 	const options = command.options ?? [];

@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { postDiscordInteractions } from "./Discord/interactions";
+import { postDiscordInteractions } from "./Discord/handlers/interactions";
 import { requireRobloxBearerToken } from "./Roblox/auth";
 import { postBossResults } from "./Roblox/handlers/boss-results";
 import { getHealth } from "./health";

@@ -1,7 +1,7 @@
-import Commands from "./Commands";
 import factory from "./init";
+import Commands from "./Commands";
 
-export default factory
+const Discord = factory
 	.discord({
 		discordEnv: (env) => ({
 			PUBLIC_KEY: env?.DISCORD_APP_PUBLIC_KEY,
@@ -10,3 +10,5 @@ export default factory
 		}),
 	})
 	.loader(Object.values(Commands));
+
+export default Discord;
