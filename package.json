@@ -10,6 +10,7 @@
 		"test:coverage": "vitest run --coverage",
 		"cf-typegen": "wrangler types",
 		"register": "tsx --env-file=.env scripts/register-commands.ts",
+		"emoji-map": "tsx --env-file=.env scripts/generate-emoji-map.ts",
 		"lint": "oxlint",
 		"format": "oxfmt",
 		"format:check": "oxfmt --check"
