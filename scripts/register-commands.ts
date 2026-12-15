@@ -1,18 +1,21 @@
 /**
  * Registers the Discord App's slash commands with Discord.
  *
+ * `--mode` picks the app, from `DISCORD_APPS` in `discord.config.ts`: `development` (the default, the local bot) or
+ * `production` (the production bot).
+ *
  * By default the commands go to the test server (`DISCORD_APP_TEST_SERVER_ID`), where changes show up at once. Pass
  * `--global` to register them for every server and DM instead.
  *
  * Registration is a bulk overwrite: any command not in `src/discord/app/commands/index.ts` is deleted from that scope.
  *
- * The token (`DISCORD_APP_TOKEN`) comes from the environment, or from the project's `.env.local` file. Pass `--env-file
- * <path>` to read another file instead, such as `.env.production` for the production bot. A relative path is resolved
- * from the working directory, which under `npm run` is the project root.
+ * The token (`DISCORD_APP_TOKEN`) comes from the environment, or from the mode's `.env` file in the project root:
+ * `.env.local` for development, `.env.production` for production. Pass `--env-file <path>` to read another file
+ * instead. A relative path is resolved from the working directory, which under `npm run` is the project root.
  *
  * The output is verbose: what is sent and where, then every command as Discord stored it.
  *
- * Usage: `npm run register-commands [-- [--global] [--env-file <path>]]`
+ * Usage: `npm run register-commands [-- [--mode development|production] [--global] [--env-file <path>]]`
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -35,9 +38,19 @@ import { register } from "discord-hono";
 
 import Commands from "#discord/app/commands/index.ts";
 
-import { DISCORD_APP_ID, DISCORD_APP_TEST_SERVER_ID } from "../discord.config.ts";
+import { DISCORD_APP_TEST_SERVER_ID, DISCORD_APPS, type DiscordAppMode } from "../discord.config.ts";
 
 type CommandBody = Parameters<typeof register>[0][number];
+
+/** The `.env` file each mode reads by default, relative to the project root. */
+export const DEFAULT_ENV_FILES: Record<DiscordAppMode, string> = {
+	development: ".env.local",
+	production: ".env.production",
+};
+
+function isDiscordAppMode(mode: string): mode is DiscordAppMode {
+	return Object.hasOwn(DISCORD_APPS, mode);
+}
 
 export interface RegisterCommandsOptions {
 	commands: CommandBody[];
@@ -47,17 +60,22 @@ export interface RegisterCommandsOptions {
 	guildId?: string;
 }
 
-/** Reads the CLI arguments. Throws on an unknown flag, or on `--env-file` without a path. */
+/** Reads the CLI arguments. Throws on an unknown flag or mode, or on `--mode` or `--env-file` without a value. */
 export function parseCliArgs(args: string[]) {
 	const { values } = parseArgs({
 		args,
 		options: {
+			mode: { type: "string", default: "development" },
 			global: { type: "boolean", default: false },
 			"env-file": { type: "string" },
 		},
 		strict: true,
 	});
-	return { global: values.global, envFile: values["env-file"] };
+	const { mode } = values;
+	if (!isDiscordAppMode(mode)) {
+		throw new Error(`Unknown mode "${mode}". Use ${Object.keys(DISCORD_APPS).join(" or ")}.`);
+	}
+	return { mode, global: values.global, envFile: values["env-file"] };
 }
 
 /** The command definitions of every command in the barrel, in the shape Discord's API takes. */
@@ -95,7 +113,7 @@ export async function registerCommands({
 }: RegisterCommandsOptions): Promise<RESTPutAPIApplicationCommandsResult> {
 	if (!token) {
 		throw new Error(
-			"DISCORD_APP_TOKEN is not set. Add it to the .env file (.env.local, or --env-file) or the environment."
+			"DISCORD_APP_TOKEN is not set. Add it to the mode's .env file (.env.local or .env.production), the --env-file file or the environment."
 		);
 	}
 
@@ -230,16 +248,17 @@ export function describeCommand(command: APIApplicationCommand): string[] {
 
 /** The CLI entry: registers every command and reports, in detail, what was sent and what Discord stored. */
 export async function main(args: string[], env: NodeJS.ProcessEnv) {
-	const { global } = parseCliArgs(args);
+	const { mode, global } = parseCliArgs(args);
+	const applicationId = DISCORD_APPS[mode].id;
 	const guildId = global ? undefined : DISCORD_APP_TEST_SERVER_ID;
 	const scope = guildId ? `test server ${guildId}` : "global (every server and DM)";
 	const commands = getCommandBodies();
 	const bodies = JSON.parse(JSON.stringify(commands)) as RESTPostAPIApplicationCommandsJSONBody[];
 
 	console.info("Registering Discord application commands");
-	console.info(field("Application", DISCORD_APP_ID, "  "));
+	console.info(field("Application", `${applicationId} (${mode})`, "  "));
 	console.info(field("Scope", scope, "  "));
-	console.info(field("Endpoint", `PUT ${commandsEndpoint(DISCORD_APP_ID, guildId)}`, "  "));
+	console.info(field("Endpoint", `PUT ${commandsEndpoint(applicationId, guildId)}`, "  "));
 	console.info(
 		field("Token", env.DISCORD_APP_TOKEN ? "DISCORD_APP_TOKEN is set" : "DISCORD_APP_TOKEN is missing", "  ")
 	);
@@ -255,7 +274,7 @@ export async function main(args: string[], env: NodeJS.ProcessEnv) {
 	const started = performance.now();
 	const registered = await registerCommands({
 		commands,
-		applicationId: DISCORD_APP_ID,
+		applicationId,
 		token: env.DISCORD_APP_TOKEN,
 		guildId,
 	});
@@ -293,14 +312,20 @@ export function loadEnv(envFile: string, env: NodeJS.ProcessEnv, required = fals
 }
 
 /**
- * Loads the `.env` file (the one `--env-file` names, else `defaultEnvFile`), runs `main` and prints any failure.
+ * Loads the `.env` file (the one `--env-file` names, else the mode's file in `rootDir`), runs `main` and prints any
+ * failure.
  *
  * @returns The process exit code.
  */
-export async function cli(args: string[], env: NodeJS.ProcessEnv, defaultEnvFile: string): Promise<number> {
+export async function cli(args: string[], env: NodeJS.ProcessEnv, rootDir: string): Promise<number> {
 	try {
-		const { envFile } = parseCliArgs(args);
-		await main(args, envFile === undefined ? loadEnv(defaultEnvFile, env) : loadEnv(resolve(envFile), env, true));
+		const { mode, envFile } = parseCliArgs(args);
+		await main(
+			args,
+			envFile === undefined
+				? loadEnv(join(rootDir, DEFAULT_ENV_FILES[mode]), env)
+				: loadEnv(resolve(envFile), env, true)
+		);
 		return 0;
 	} catch (error) {
 		console.error("");
@@ -312,5 +337,5 @@ export async function cli(args: string[], env: NodeJS.ProcessEnv, defaultEnvFile
 // Runs only when the script is the entry point, which it never is under test.
 /* istanbul ignore if -- @preserve */
 if (import.meta.main) {
-	process.exitCode = await cli(process.argv.slice(2), process.env, join(import.meta.dirname, "..", ".env.local"));
+	process.exitCode = await cli(process.argv.slice(2), process.env, join(import.meta.dirname, ".."));
 }

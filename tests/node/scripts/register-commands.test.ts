@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 
 import Commands from "#discord/app/commands/index.ts";
 
-import { DISCORD_APP_ID, DISCORD_APP_TEST_SERVER_ID } from "../../../discord.config.ts";
+import { DISCORD_APP_TEST_SERVER_ID, DISCORD_APPS } from "../../../discord.config.ts";
 import {
 	cli,
 	commandsEndpoint,
@@ -29,6 +29,9 @@ import {
 } from "../../../scripts/register-commands.ts";
 
 const TOKEN = "test-token";
+const PRODUCTION_TOKEN = "production-token";
+const DEVELOPMENT_APP_ID = DISCORD_APPS.development.id;
+const PRODUCTION_APP_ID = DISCORD_APPS.production.id;
 const API = "https://discord.com/api/v10";
 
 /** Every command in the barrel, as Discord expects to receive it. */
@@ -66,22 +69,32 @@ afterEach(() => {
 });
 
 describe("parseCliArgs", () => {
-	it("defaults to the test server and the default .env file", () => {
-		expect(parseCliArgs([])).toEqual({ global: false, envFile: undefined });
+	it("defaults to development mode, the test server and the mode's .env file", () => {
+		expect(parseCliArgs([])).toEqual({ mode: "development", global: false, envFile: undefined });
 	});
 
 	it("reads --global", () => {
-		expect(parseCliArgs(["--global"])).toEqual({ global: true, envFile: undefined });
+		expect(parseCliArgs(["--global"])).toEqual({ mode: "development", global: true, envFile: undefined });
+	});
+
+	it("reads --mode", () => {
+		expect(parseCliArgs(["--mode", "production"])).toEqual({ mode: "production", global: false, envFile: undefined });
+	});
+
+	it("rejects an unknown mode", () => {
+		expect(() => parseCliArgs(["--mode", "staging"])).toThrow(`Unknown mode "staging". Use development or production.`);
 	});
 
 	it("reads --env-file", () => {
 		expect(parseCliArgs(["--env-file", ".env.production", "--global"])).toEqual({
+			mode: "development",
 			global: true,
 			envFile: ".env.production",
 		});
 	});
 
-	it("rejects --env-file without a path", () => {
+	it("rejects --mode or --env-file without a value", () => {
+		expect(() => parseCliArgs(["--mode"])).toThrow();
 		expect(() => parseCliArgs(["--env-file"])).toThrow();
 	});
 
@@ -346,17 +359,17 @@ describe("main", () => {
 		return consoleInfo.mock.calls.map((args) => args.join(" "));
 	}
 
-	it("registers every command in the test server by default and reports it in detail", async () => {
+	it("registers every command for the development app in the test server by default and reports it in detail", async () => {
 		respondWithSentCommands();
 		const consoleInfo = vi.spyOn(console, "info").mockImplementation(() => {});
 
 		await main([], { DISCORD_APP_TOKEN: TOKEN });
 
-		const endpoint = `${API}/applications/${DISCORD_APP_ID}/guilds/${DISCORD_APP_TEST_SERVER_ID}/commands`;
+		const endpoint = `${API}/applications/${DEVELOPMENT_APP_ID}/guilds/${DISCORD_APP_TEST_SERVER_ID}/commands`;
 		expect(sentRequest().url).toBe(endpoint);
 
 		const lines = output(consoleInfo);
-		expect(lines).toContain(`  Application:  ${DISCORD_APP_ID}`);
+		expect(lines).toContain(`  Application:  ${DEVELOPMENT_APP_ID} (development)`);
 		expect(lines).toContain(`  Scope:        test server ${DISCORD_APP_TEST_SERVER_ID}`);
 		expect(lines).toContain(`  Endpoint:     PUT ${endpoint}`);
 		expect(lines).toContain("  Token:        DISCORD_APP_TOKEN is set");
@@ -387,8 +400,20 @@ describe("main", () => {
 
 		await main(["--global"], { DISCORD_APP_TOKEN: TOKEN });
 
-		expect(sentRequest().url).toBe(`${API}/applications/${DISCORD_APP_ID}/commands`);
+		expect(sentRequest().url).toBe(`${API}/applications/${DEVELOPMENT_APP_ID}/commands`);
 		expect(output(consoleInfo)).toContain("  Scope:        global (every server and DM)");
+	});
+
+	it("registers for the production app with --mode production", async () => {
+		respondWithSentCommands();
+		const consoleInfo = vi.spyOn(console, "info").mockImplementation(() => {});
+
+		await main(["--mode", "production"], { DISCORD_APP_TOKEN: PRODUCTION_TOKEN });
+
+		expect(sentRequest().url).toBe(
+			`${API}/applications/${PRODUCTION_APP_ID}/guilds/${DISCORD_APP_TEST_SERVER_ID}/commands`
+		);
+		expect(output(consoleInfo)).toContain(`  Application:  ${PRODUCTION_APP_ID} (production)`);
 	});
 
 	it("reports the missing token, then fails before calling Discord", async () => {
@@ -406,7 +431,7 @@ describe("with a .env file", () => {
 
 	beforeEach(() => {
 		dir = mkdtempSync(join(tmpdir(), "register-commands-"));
-		envFile = join(dir, ".env");
+		envFile = join(dir, ".env.local");
 		writeFileSync(envFile, `DISCORD_APP_TOKEN=${TOKEN}\nFROM_FILE=file\n`);
 	});
 
@@ -449,23 +474,42 @@ describe("with a .env file", () => {
 	});
 
 	describe("cli", () => {
-		it("registers with the token from the file and exits 0", async () => {
-			respondWithSentCommands();
-			vi.spyOn(console, "info").mockImplementation(() => {});
+		/** Writes a `.env.production` holding the production token into the temp directory. */
+		function writeProductionEnvFile() {
+			const productionFile = join(dir, ".env.production");
+			writeFileSync(productionFile, `DISCORD_APP_TOKEN=${PRODUCTION_TOKEN}\n`);
+			return productionFile;
+		}
 
-			expect(await cli([], {}, envFile)).toBe(0);
-			expect(sentRequest().headers.get("authorization")).toBe(`Bot ${TOKEN}`);
-		});
-
-		it("reads the file --env-file names instead of the default one", async () => {
+		it("registers the development app with the token from .env.local and exits 0", async () => {
 			respondWithSentCommands();
 			const consoleInfo = vi.spyOn(console, "info").mockImplementation(() => {});
-			const productionFile = join(dir, ".env.production");
-			writeFileSync(productionFile, "DISCORD_APP_TOKEN=production-token\n");
 
-			expect(await cli(["--env-file", productionFile, "--global"], {}, envFile)).toBe(0);
-			expect(sentRequest().headers.get("authorization")).toBe("Bot production-token");
-			expect(sentRequest().url).toBe(`${API}/applications/${DISCORD_APP_ID}/commands`);
+			expect(await cli([], {}, dir)).toBe(0);
+			expect(sentRequest().headers.get("authorization")).toBe(`Bot ${TOKEN}`);
+			expect(sentRequest().url).toContain(`/applications/${DEVELOPMENT_APP_ID}/`);
+			expect(consoleInfo).toHaveBeenCalledWith(`Loaded environment variables from ${envFile}`);
+		});
+
+		it("registers the production app with the token from .env.production in production mode", async () => {
+			respondWithSentCommands();
+			const consoleInfo = vi.spyOn(console, "info").mockImplementation(() => {});
+			const productionFile = writeProductionEnvFile();
+
+			expect(await cli(["--mode", "production", "--global"], {}, dir)).toBe(0);
+			expect(sentRequest().headers.get("authorization")).toBe(`Bot ${PRODUCTION_TOKEN}`);
+			expect(sentRequest().url).toBe(`${API}/applications/${PRODUCTION_APP_ID}/commands`);
+			expect(consoleInfo).toHaveBeenCalledWith(`Loaded environment variables from ${productionFile}`);
+		});
+
+		it("reads the file --env-file names instead of the mode's file", async () => {
+			respondWithSentCommands();
+			const consoleInfo = vi.spyOn(console, "info").mockImplementation(() => {});
+			const productionFile = writeProductionEnvFile();
+
+			expect(await cli(["--env-file", productionFile], {}, dir)).toBe(0);
+			expect(sentRequest().headers.get("authorization")).toBe(`Bot ${PRODUCTION_TOKEN}`);
+			expect(sentRequest().url).toContain(`/applications/${DEVELOPMENT_APP_ID}/`);
 			expect(consoleInfo).toHaveBeenCalledWith(`Loaded environment variables from ${productionFile}`);
 		});
 
@@ -473,25 +517,33 @@ describe("with a .env file", () => {
 			respondWithSentCommands();
 			vi.spyOn(console, "info").mockImplementation(() => {});
 			vi.spyOn(process, "cwd").mockReturnValue(dir);
-			writeFileSync(join(dir, ".env.production"), "DISCORD_APP_TOKEN=production-token\n");
+			writeProductionEnvFile();
 
-			expect(await cli(["--env-file", ".env.production"], {}, join(dir, "unused.env"))).toBe(0);
-			expect(sentRequest().headers.get("authorization")).toBe("Bot production-token");
+			expect(await cli(["--env-file", ".env.production"], {}, join(dir, "unused"))).toBe(0);
+			expect(sentRequest().headers.get("authorization")).toBe(`Bot ${PRODUCTION_TOKEN}`);
 		});
 
 		it("fails without calling Discord when the --env-file file is missing", async () => {
 			const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 			const missing = join(dir, "missing.env");
 
-			expect(await cli(["--env-file", missing], {}, envFile)).toBe(1);
+			expect(await cli(["--env-file", missing], {}, dir)).toBe(1);
 			expect(consoleError).toHaveBeenLastCalledWith(`No .env file at ${missing}. Check the --env-file path.`);
+			expect(fetchMock).not.toHaveBeenCalled();
+		});
+
+		it("fails without calling Discord on an unknown mode", async () => {
+			const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+
+			expect(await cli(["--mode", "prod"], {}, dir)).toBe(1);
+			expect(consoleError).toHaveBeenLastCalledWith(`Unknown mode "prod". Use development or production.`);
 			expect(fetchMock).not.toHaveBeenCalled();
 		});
 
 		it("fails on --env-file without a path", async () => {
 			vi.spyOn(console, "error").mockImplementation(() => {});
 
-			expect(await cli(["--env-file"], {}, envFile)).toBe(1);
+			expect(await cli(["--env-file"], {}, dir)).toBe(1);
 			expect(fetchMock).not.toHaveBeenCalled();
 		});
 
@@ -499,9 +551,9 @@ describe("with a .env file", () => {
 			vi.spyOn(console, "info").mockImplementation(() => {});
 			const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 
-			expect(await cli([], {}, join(dir, "missing.env"))).toBe(1);
+			expect(await cli([], {}, join(dir, "empty"))).toBe(1);
 			expect(consoleError).toHaveBeenLastCalledWith(
-				"DISCORD_APP_TOKEN is not set. Add it to the .env file (.env.local, or --env-file) or the environment."
+				"DISCORD_APP_TOKEN is not set. Add it to the mode's .env file (.env.local or .env.production), the --env-file file or the environment."
 			);
 		});
 
@@ -510,7 +562,7 @@ describe("with a .env file", () => {
 			vi.spyOn(console, "info").mockImplementation(() => {});
 			const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 
-			expect(await cli([], {}, envFile)).toBe(1);
+			expect(await cli([], {}, dir)).toBe(1);
 			expect(consoleError).toHaveBeenLastCalledWith("network down");
 		});
 	});
