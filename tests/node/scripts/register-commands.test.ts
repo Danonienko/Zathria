@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import {
 	type APIApplicationCommand,
 	ApplicationCommandOptionType,
@@ -12,10 +16,12 @@ import Commands from "#discord/app/commands/index.ts";
 
 import { DISCORD_APP_ID, DISCORD_APP_TEST_SERVER_ID } from "../../../discord.config.ts";
 import {
+	cli,
 	commandsEndpoint,
 	describeCommand,
 	describePermissions,
 	getCommandBodies,
+	loadEnv,
 	main,
 	parseCliArgs,
 	registerCommands,
@@ -195,6 +201,20 @@ describe("summarizeCommandBody", () => {
 			"Report [Message, 0 option(s)]"
 		);
 	});
+
+	it("counts the options", () => {
+		const option = { type: ApplicationCommandOptionType.String, name: "text", description: "Some text" } as const;
+
+		expect(summarizeCommandBody({ name: "echo", description: "Echoes", options: [option, option] })).toBe(
+			"/echo - Echoes [ChatInput, 2 option(s)]"
+		);
+	});
+
+	it("counts an undefined options list as no options", () => {
+		expect(summarizeCommandBody({ name: "echo", description: "Echoes", options: undefined })).toBe(
+			"/echo - Echoes [ChatInput, 0 option(s)]"
+		);
+	});
 });
 
 describe("describeCommand", () => {
@@ -266,6 +286,47 @@ describe("describeCommand", () => {
 			"            choices: d6 = 6, d20 = 20",
 		]);
 	});
+
+	it("lists every option trait", () => {
+		const lines = describeCommand({
+			...base,
+			options: [
+				{
+					type: ApplicationCommandOptionType.Number,
+					name: "amount",
+					description: "How much",
+					autocomplete: true,
+					max_value: 10,
+				},
+				{
+					type: ApplicationCommandOptionType.String,
+					name: "text",
+					description: "Some text",
+					min_length: 1,
+					max_length: 100,
+				},
+			],
+		});
+
+		expect(lines.slice(-2)).toEqual([
+			"        - amount [Number, autocomplete, max 10]: How much",
+			"        - text [String, min length 1, max length 100]: Some text",
+		]);
+	});
+
+	it("shows a context menu command without a slash or a description", () => {
+		const lines = describeCommand({ ...base, type: ApplicationCommandType.User, name: "Profile", description: "" });
+
+		expect(lines[0]).toBe("  Profile");
+		expect(lines).toContain("      type:         User (2)");
+		expect(lines.some((line) => line.includes("description:"))).toBe(false);
+	});
+
+	it("names an enum value it does not know Unknown", () => {
+		expect(describeCommand({ ...base, contexts: [99 as InteractionContextType] })).toContain(
+			"      contexts:     Unknown (99)"
+		);
+	});
 });
 
 describe("main", () => {
@@ -325,5 +386,75 @@ describe("main", () => {
 		await expect(main([], {})).rejects.toThrow("DISCORD_APP_TOKEN is not set");
 		expect(output(consoleInfo)).toContain("  Token:        DISCORD_APP_TOKEN is missing");
 		expect(fetchMock).not.toHaveBeenCalled();
+	});
+});
+
+describe("with a .env file", () => {
+	let dir: string;
+	let envFile: string;
+
+	beforeEach(() => {
+		dir = mkdtempSync(join(tmpdir(), "register-commands-"));
+		envFile = join(dir, ".env");
+		writeFileSync(envFile, `DISCORD_APP_TOKEN=${TOKEN}\nFROM_FILE=file\n`);
+	});
+
+	afterEach(() => {
+		rmSync(dir, { recursive: true, force: true });
+	});
+
+	describe("loadEnv", () => {
+		it("adds the file's variables to the environment", () => {
+			const consoleInfo = vi.spyOn(console, "info").mockImplementation(() => {});
+
+			expect(loadEnv(envFile, { OTHER: "other" })).toEqual({
+				DISCORD_APP_TOKEN: TOKEN,
+				FROM_FILE: "file",
+				OTHER: "other",
+			});
+			expect(consoleInfo).toHaveBeenCalledWith(`Loaded environment variables from ${envFile}`);
+		});
+
+		it("keeps a variable the environment already sets", () => {
+			vi.spyOn(console, "info").mockImplementation(() => {});
+
+			expect(loadEnv(envFile, { FROM_FILE: "process" })).toMatchObject({ FROM_FILE: "process" });
+		});
+
+		it("uses the environment alone when there is no file", () => {
+			const consoleInfo = vi.spyOn(console, "info").mockImplementation(() => {});
+			const missing = join(dir, "missing.env");
+			const env = { OTHER: "other" };
+
+			expect(loadEnv(missing, env)).toBe(env);
+			expect(consoleInfo).toHaveBeenCalledWith(`No .env file at ${missing}; using the process environment only.`);
+		});
+	});
+
+	describe("cli", () => {
+		it("registers with the token from the file and exits 0", async () => {
+			respondWithSentCommands();
+			vi.spyOn(console, "info").mockImplementation(() => {});
+
+			expect(await cli([], {}, envFile)).toBe(0);
+			expect(sentRequest().headers.get("authorization")).toBe(`Bot ${TOKEN}`);
+		});
+
+		it("prints the error message and exits 1 when registration fails", async () => {
+			vi.spyOn(console, "info").mockImplementation(() => {});
+			const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+
+			expect(await cli([], {}, join(dir, "missing.env"))).toBe(1);
+			expect(consoleError).toHaveBeenLastCalledWith("DISCORD_APP_TOKEN is not set. Add it to .env or the environment.");
+		});
+
+		it("prints a thrown value that is not an Error as it is", async () => {
+			fetchMock.mockRejectedValue("network down");
+			vi.spyOn(console, "info").mockImplementation(() => {});
+			const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+
+			expect(await cli([], {}, envFile)).toBe(1);
+			expect(consoleError).toHaveBeenLastCalledWith("network down");
+		});
 	});
 });

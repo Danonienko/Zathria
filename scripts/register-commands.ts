@@ -10,10 +10,9 @@
  *
  * Usage: `npm run register-commands [-- --global]`
  */
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { loadEnvFile } from "node:process";
-import { parseArgs } from "node:util";
+import { parseArgs, parseEnv } from "node:util";
 
 import {
 	type APIApplicationCommand,
@@ -264,20 +263,38 @@ export async function main(args: string[], env: NodeJS.ProcessEnv) {
 	}
 }
 
-if (import.meta.main) {
-	const envFile = join(import.meta.dirname, "..", ".env");
-	if (existsSync(envFile)) {
-		loadEnvFile(envFile);
-		console.info(`Loaded environment variables from ${envFile}`);
-	} else {
+/**
+ * The environment the CLI runs with: `env`, plus every variable in the `.env` file at `envFile` that `env` does not
+ * already set (the same precedence as `process.loadEnvFile`).
+ */
+export function loadEnv(envFile: string, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+	if (!existsSync(envFile)) {
 		console.info(`No .env file at ${envFile}; using the process environment only.`);
+		return env;
 	}
+	const merged = { ...parseEnv(readFileSync(envFile, "utf8")), ...env };
+	console.info(`Loaded environment variables from ${envFile}`);
+	return merged;
+}
 
+/**
+ * Loads the `.env` file, runs `main` and prints any failure.
+ *
+ * @returns The process exit code.
+ */
+export async function cli(args: string[], env: NodeJS.ProcessEnv, envFile: string): Promise<number> {
 	try {
-		await main(process.argv.slice(2), process.env);
+		await main(args, loadEnv(envFile, env));
+		return 0;
 	} catch (error) {
 		console.error("");
 		console.error(error instanceof Error ? error.message : error);
-		process.exitCode = 1;
+		return 1;
 	}
+}
+
+// Runs only when the script is the entry point, which it never is under test.
+/* istanbul ignore if -- @preserve */
+if (import.meta.main) {
+	process.exitCode = await cli(process.argv.slice(2), process.env, join(import.meta.dirname, "..", ".env"));
 }
