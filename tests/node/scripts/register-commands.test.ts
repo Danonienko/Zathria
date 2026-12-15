@@ -66,12 +66,23 @@ afterEach(() => {
 });
 
 describe("parseCliArgs", () => {
-	it("defaults to the test server", () => {
-		expect(parseCliArgs([])).toEqual({ global: false });
+	it("defaults to the test server and the default .env file", () => {
+		expect(parseCliArgs([])).toEqual({ global: false, envFile: undefined });
 	});
 
 	it("reads --global", () => {
-		expect(parseCliArgs(["--global"])).toEqual({ global: true });
+		expect(parseCliArgs(["--global"])).toEqual({ global: true, envFile: undefined });
+	});
+
+	it("reads --env-file", () => {
+		expect(parseCliArgs(["--env-file", ".env.production", "--global"])).toEqual({
+			global: true,
+			envFile: ".env.production",
+		});
+	});
+
+	it("rejects --env-file without a path", () => {
+		expect(() => parseCliArgs(["--env-file"])).toThrow();
 	});
 
 	it("rejects an unknown flag", () => {
@@ -429,6 +440,12 @@ describe("with a .env file", () => {
 			expect(loadEnv(missing, env)).toBe(env);
 			expect(consoleInfo).toHaveBeenCalledWith(`No .env file at ${missing}; using the process environment only.`);
 		});
+
+		it("throws when a required file is missing", () => {
+			const missing = join(dir, "missing.env");
+
+			expect(() => loadEnv(missing, {}, true)).toThrow(`No .env file at ${missing}. Check the --env-file path.`);
+		});
 	});
 
 	describe("cli", () => {
@@ -438,6 +455,44 @@ describe("with a .env file", () => {
 
 			expect(await cli([], {}, envFile)).toBe(0);
 			expect(sentRequest().headers.get("authorization")).toBe(`Bot ${TOKEN}`);
+		});
+
+		it("reads the file --env-file names instead of the default one", async () => {
+			respondWithSentCommands();
+			const consoleInfo = vi.spyOn(console, "info").mockImplementation(() => {});
+			const productionFile = join(dir, ".env.production");
+			writeFileSync(productionFile, "DISCORD_APP_TOKEN=production-token\n");
+
+			expect(await cli(["--env-file", productionFile, "--global"], {}, envFile)).toBe(0);
+			expect(sentRequest().headers.get("authorization")).toBe("Bot production-token");
+			expect(sentRequest().url).toBe(`${API}/applications/${DISCORD_APP_ID}/commands`);
+			expect(consoleInfo).toHaveBeenCalledWith(`Loaded environment variables from ${productionFile}`);
+		});
+
+		it("resolves a relative --env-file path from the working directory", async () => {
+			respondWithSentCommands();
+			vi.spyOn(console, "info").mockImplementation(() => {});
+			vi.spyOn(process, "cwd").mockReturnValue(dir);
+			writeFileSync(join(dir, ".env.production"), "DISCORD_APP_TOKEN=production-token\n");
+
+			expect(await cli(["--env-file", ".env.production"], {}, join(dir, "unused.env"))).toBe(0);
+			expect(sentRequest().headers.get("authorization")).toBe("Bot production-token");
+		});
+
+		it("fails without calling Discord when the --env-file file is missing", async () => {
+			const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+			const missing = join(dir, "missing.env");
+
+			expect(await cli(["--env-file", missing], {}, envFile)).toBe(1);
+			expect(consoleError).toHaveBeenLastCalledWith(`No .env file at ${missing}. Check the --env-file path.`);
+			expect(fetchMock).not.toHaveBeenCalled();
+		});
+
+		it("fails on --env-file without a path", async () => {
+			vi.spyOn(console, "error").mockImplementation(() => {});
+
+			expect(await cli(["--env-file"], {}, envFile)).toBe(1);
+			expect(fetchMock).not.toHaveBeenCalled();
 		});
 
 		it("prints the error message and exits 1 when registration fails", async () => {

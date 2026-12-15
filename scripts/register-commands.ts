@@ -6,12 +6,16 @@
  *
  * Registration is a bulk overwrite: any command not in `src/discord/app/commands/index.ts` is deleted from that scope.
  *
+ * The token (`DISCORD_APP_TOKEN`) comes from the environment, or from the project's `.env` file. Pass `--env-file
+ * <path>` to read another file instead, such as `.env.production` for the production bot. A relative path is resolved
+ * from the working directory, which under `npm run` is the project root.
+ *
  * The output is verbose: what is sent and where, then every command as Discord stored it.
  *
- * Usage: `npm run register-commands [-- --global]`
+ * Usage: `npm run register-commands [-- [--global] [--env-file <path>]]`
  */
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { parseArgs, parseEnv } from "node:util";
 
 import {
@@ -43,14 +47,17 @@ export interface RegisterCommandsOptions {
 	guildId?: string;
 }
 
-/** Reads the CLI arguments. Throws on an unknown flag. */
+/** Reads the CLI arguments. Throws on an unknown flag, or on `--env-file` without a path. */
 export function parseCliArgs(args: string[]) {
 	const { values } = parseArgs({
 		args,
-		options: { global: { type: "boolean", default: false } },
+		options: {
+			global: { type: "boolean", default: false },
+			"env-file": { type: "string" },
+		},
 		strict: true,
 	});
-	return { global: values.global };
+	return { global: values.global, envFile: values["env-file"] };
 }
 
 /** The command definitions of every command in the barrel, in the shape Discord's API takes. */
@@ -266,9 +273,15 @@ export async function main(args: string[], env: NodeJS.ProcessEnv) {
 /**
  * The environment the CLI runs with: `env`, plus every variable in the `.env` file at `envFile` that `env` does not
  * already set (the same precedence as `process.loadEnvFile`).
+ *
+ * A missing file is skipped, unless `required` is set: then it throws, so a mistyped `--env-file` path never falls back
+ * to the process environment unnoticed.
  */
-export function loadEnv(envFile: string, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+export function loadEnv(envFile: string, env: NodeJS.ProcessEnv, required = false): NodeJS.ProcessEnv {
 	if (!existsSync(envFile)) {
+		if (required) {
+			throw new Error(`No .env file at ${envFile}. Check the --env-file path.`);
+		}
 		console.info(`No .env file at ${envFile}; using the process environment only.`);
 		return env;
 	}
@@ -278,13 +291,14 @@ export function loadEnv(envFile: string, env: NodeJS.ProcessEnv): NodeJS.Process
 }
 
 /**
- * Loads the `.env` file, runs `main` and prints any failure.
+ * Loads the `.env` file (the one `--env-file` names, else `defaultEnvFile`), runs `main` and prints any failure.
  *
  * @returns The process exit code.
  */
-export async function cli(args: string[], env: NodeJS.ProcessEnv, envFile: string): Promise<number> {
+export async function cli(args: string[], env: NodeJS.ProcessEnv, defaultEnvFile: string): Promise<number> {
 	try {
-		await main(args, loadEnv(envFile, env));
+		const { envFile } = parseCliArgs(args);
+		await main(args, envFile === undefined ? loadEnv(defaultEnvFile, env) : loadEnv(resolve(envFile), env, true));
 		return 0;
 	} catch (error) {
 		console.error("");
