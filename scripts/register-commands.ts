@@ -1,0 +1,283 @@
+/**
+ * Registers the Discord App's slash commands with Discord.
+ *
+ * By default the commands go to the test server (`DISCORD_APP_TEST_SERVER_ID`), where changes show up at once. Pass
+ * `--global` to register them for every server and DM instead.
+ *
+ * Registration is a bulk overwrite: any command not in `src/discord/app/commands/index.ts` is deleted from that scope.
+ *
+ * The output is verbose: what is sent and where, then every command as Discord stored it.
+ *
+ * Usage: `npm run register-commands [-- --global]`
+ */
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { loadEnvFile } from "node:process";
+import { parseArgs } from "node:util";
+
+import {
+	type APIApplicationCommand,
+	type APIApplicationCommandOption,
+	ApplicationCommandOptionType,
+	ApplicationCommandType,
+	ApplicationIntegrationType,
+	InteractionContextType,
+	PermissionFlagsBits,
+	type RESTPostAPIApplicationCommandsJSONBody,
+	type RESTPutAPIApplicationCommandsResult,
+	RouteBases,
+	Routes,
+} from "discord-api-types/v10";
+import { register } from "discord-hono";
+
+import Commands from "#discord/app/commands/index.ts";
+
+import { DISCORD_APP_ID, DISCORD_APP_TEST_SERVER_ID } from "../discord.config.ts";
+
+type CommandBody = Parameters<typeof register>[0][number];
+
+export interface RegisterCommandsOptions {
+	commands: CommandBody[];
+	applicationId: string;
+	token: string | undefined;
+	/** Register in this server only. Omit to register globally. */
+	guildId?: string;
+}
+
+/** Reads the CLI arguments. Throws on an unknown flag. */
+export function parseCliArgs(args: string[]) {
+	const { values } = parseArgs({
+		args,
+		options: { global: { type: "boolean", default: false } },
+		strict: true,
+	});
+	return { global: values.global };
+}
+
+/** The command definitions of every command in the barrel, in the shape Discord's API takes. */
+export function getCommandBodies(commands: Record<string, { command: CommandBody }> = Commands): CommandBody[] {
+	return Object.values(commands).map(({ command }) => command);
+}
+
+/** The URL that a bulk overwrite of the app's commands in one scope (one server, or global) is sent to. */
+export function commandsEndpoint(applicationId: string, guildId?: string) {
+	const route = guildId
+		? Routes.applicationGuildCommands(applicationId, guildId)
+		: Routes.applicationCommands(applicationId);
+	return `${RouteBases.api}${route}`;
+}
+
+/** A response body as indented JSON, or as it came if it is not JSON. */
+function prettyBody(text: string) {
+	try {
+		return JSON.stringify(JSON.parse(text), null, 2);
+	} catch {
+		return text;
+	}
+}
+
+/**
+ * Overwrites the app's commands in one scope (one server, or global) with `commands`.
+ *
+ * @returns The commands as Discord stored them.
+ */
+export async function registerCommands({
+	commands,
+	applicationId,
+	token,
+	guildId,
+}: RegisterCommandsOptions): Promise<RESTPutAPIApplicationCommandsResult> {
+	if (!token) {
+		throw new Error("DISCORD_APP_TOKEN is not set. Add it to .env or the environment.");
+	}
+
+	const res = await register(commands, applicationId, token, guildId, { silent: true });
+	if (!res.ok) {
+		throw new Error(
+			[
+				`Discord rejected the command registration: ${res.status} ${res.statusText}`,
+				`PUT ${commandsEndpoint(applicationId, guildId)}`,
+				prettyBody(await res.text()),
+			].join("\n")
+		);
+	}
+
+	return (await res.json()) as RESTPutAPIApplicationCommandsResult;
+}
+
+// --- Output formatting ---
+
+const LABEL_WIDTH = 14;
+const DETAIL_INDENT = "      ";
+
+/** One `label: value` line, with the values lined up. */
+function field(label: string, value: string, indent = DETAIL_INDENT) {
+	return `${indent}${`${label}:`.padEnd(LABEL_WIDTH)}${value}`;
+}
+
+/** How a user invokes the command: `/name` for slash commands, the bare name for context menu commands. */
+function invocation(name: string, type: ApplicationCommandType = ApplicationCommandType.ChatInput) {
+	return type === ApplicationCommandType.ChatInput ? `/${name}` : name;
+}
+
+/** A list of enum values by name and number, such as `Guild (0), BotDM (1)`. */
+function enumList(values: readonly number[] | null | undefined, nameOf: (value: number) => string | undefined) {
+	if (!values?.length) {
+		return "not set (Discord default)";
+	}
+	return values.map((value) => `${nameOf(value) ?? "Unknown"} (${value})`).join(", ");
+}
+
+/** A `default_member_permissions` bit set, with the permission names it holds. */
+export function describePermissions(value: string | null | undefined) {
+	if (value === null || value === undefined) {
+		return "everyone (no default restriction)";
+	}
+	const bits = BigInt(value);
+	if (bits === 0n) {
+		return "0 (administrators only)";
+	}
+	const names = Object.entries(PermissionFlagsBits)
+		.filter(([, bit]) => (bits & bit) === bit)
+		.map(([name]) => name);
+	return `${value} (${names.join(", ")})`;
+}
+
+/** One line per option, with sub-options (of subcommands and groups) nested below their parent. */
+function describeOptions(options: readonly APIApplicationCommandOption[], indent: string): string[] {
+	return options.flatMap((option) => {
+		const traits: string[] = [ApplicationCommandOptionType[option.type]];
+		if ("required" in option && option.required) traits.push("required");
+		if ("autocomplete" in option && option.autocomplete) traits.push("autocomplete");
+		if ("min_value" in option && option.min_value !== undefined) traits.push(`min ${option.min_value}`);
+		if ("max_value" in option && option.max_value !== undefined) traits.push(`max ${option.max_value}`);
+		if ("min_length" in option && option.min_length !== undefined) traits.push(`min length ${option.min_length}`);
+		if ("max_length" in option && option.max_length !== undefined) traits.push(`max length ${option.max_length}`);
+
+		const lines = [`${indent}- ${option.name} [${traits.join(", ")}]: ${option.description}`];
+		if ("choices" in option && option.choices?.length) {
+			const choices = option.choices.map((choice) => `${choice.name} = ${JSON.stringify(choice.value)}`);
+			lines.push(`${indent}  choices: ${choices.join(", ")}`);
+		}
+		if ("options" in option && option.options?.length) {
+			lines.push(...describeOptions(option.options, `${indent}  `));
+		}
+		return lines;
+	});
+}
+
+/** A one-line summary of a command about to be sent. */
+export function summarizeCommandBody(body: RESTPostAPIApplicationCommandsJSONBody) {
+	const type = body.type ?? ApplicationCommandType.ChatInput;
+	const optionCount = "options" in body ? (body.options?.length ?? 0) : 0;
+	const description = "description" in body && body.description ? ` - ${body.description}` : "";
+	return `${invocation(body.name, type)}${description} [${ApplicationCommandType[type]}, ${optionCount} option(s)]`;
+}
+
+/** Every detail of a command as Discord stored it, one line each. */
+export function describeCommand(command: APIApplicationCommand): string[] {
+	const lines = [
+		`  ${invocation(command.name, command.type)}`,
+		field("id", command.id),
+		field("version", command.version),
+		field("type", `${ApplicationCommandType[command.type]} (${command.type})`),
+	];
+	if (command.description) {
+		lines.push(field("description", command.description));
+	}
+	lines.push(
+		field("scope", command.guild_id ? `server ${command.guild_id}` : "global"),
+		field(
+			"contexts",
+			enumList(command.contexts, (value) => InteractionContextType[value])
+		),
+		field(
+			"installs",
+			enumList(command.integration_types, (value) => ApplicationIntegrationType[value])
+		),
+		field("permissions", describePermissions(command.default_member_permissions)),
+		field("nsfw", command.nsfw ? "yes" : "no")
+	);
+
+	const locales = new Set([
+		...Object.keys(command.name_localizations ?? {}),
+		...Object.keys(command.description_localizations ?? {}),
+	]);
+	if (locales.size > 0) {
+		lines.push(field("localized in", [...locales].join(", ")));
+	}
+
+	if (command.options?.length) {
+		lines.push(
+			field("options", String(command.options.length)),
+			...describeOptions(command.options, `${DETAIL_INDENT}  `)
+		);
+	} else {
+		lines.push(field("options", "none"));
+	}
+	return lines;
+}
+
+// --- CLI ---
+
+/** The CLI entry: registers every command and reports, in detail, what was sent and what Discord stored. */
+export async function main(args: string[], env: NodeJS.ProcessEnv) {
+	const { global } = parseCliArgs(args);
+	const guildId = global ? undefined : DISCORD_APP_TEST_SERVER_ID;
+	const scope = guildId ? `test server ${guildId}` : "global (every server and DM)";
+	const commands = getCommandBodies();
+	const bodies = JSON.parse(JSON.stringify(commands)) as RESTPostAPIApplicationCommandsJSONBody[];
+
+	console.info("Registering Discord application commands");
+	console.info(field("Application", DISCORD_APP_ID, "  "));
+	console.info(field("Scope", scope, "  "));
+	console.info(field("Endpoint", `PUT ${commandsEndpoint(DISCORD_APP_ID, guildId)}`, "  "));
+	console.info(
+		field("Token", env.DISCORD_APP_TOKEN ? "DISCORD_APP_TOKEN is set" : "DISCORD_APP_TOKEN is missing", "  ")
+	);
+	console.info("");
+	console.info(
+		`Sending ${bodies.length} command(s). This replaces every command in the scope; any not listed is deleted.`
+	);
+	for (const body of bodies) {
+		console.info(`  ${summarizeCommandBody(body)}`);
+	}
+	console.info("");
+
+	const started = performance.now();
+	const registered = await registerCommands({
+		commands,
+		applicationId: DISCORD_APP_ID,
+		token: env.DISCORD_APP_TOKEN,
+		guildId,
+	});
+	const elapsed = Math.round(performance.now() - started);
+
+	console.info(
+		`Discord accepted the registration in ${elapsed} ms and now holds ${registered.length} command(s) in the ${scope}:`
+	);
+	for (const command of registered) {
+		console.info("");
+		for (const line of describeCommand(command)) {
+			console.info(line);
+		}
+	}
+}
+
+if (import.meta.main) {
+	const envFile = join(import.meta.dirname, "..", ".env");
+	if (existsSync(envFile)) {
+		loadEnvFile(envFile);
+		console.info(`Loaded environment variables from ${envFile}`);
+	} else {
+		console.info(`No .env file at ${envFile}; using the process environment only.`);
+	}
+
+	try {
+		await main(process.argv.slice(2), process.env);
+	} catch (error) {
+		console.error("");
+		console.error(error instanceof Error ? error.message : error);
+		process.exitCode = 1;
+	}
+}
