@@ -63,7 +63,9 @@ These are handlers for the Roblox-facing API. There is no `handlers/` subdirecto
 
 - `cloudflare.config.ts` is the worker config (the `cf/config` `defineConfig`; it replaces `wrangler.toml`). It declares the entrypoint, the compatibility date, and every binding under `worker.env`.
 - `discord.config.ts` holds the non-secret Discord constants (app ID, public key, test guild ID). They are injected as text bindings.
-- **Secrets live in `.env` only**, not `.env.local` and not `.dev.vars`. The Cloudflare Vite plugin reads `.env` during `cf dev`. `DISCORD_APP_TOKEN` is declared with `bindings.secret()`.
+- **Secrets live in `.env.local` (local development) and `.env.production` (production)**, not `.env` and not `.dev.vars`. `DISCORD_APP_TOKEN` is declared with `bindings.secret()`.
+  - `.env.local`: the Cloudflare Vite plugin reads it during `cf dev`, and `npm run register-commands` reads it by default.
+  - `.env.production`: `npm run deploy` uploads every key in it as a Worker secret (`cf deploy --secrets-file`), so it holds Worker secrets only, never `cf` credentials such as `CLOUDFLARE_API_TOKEN`. Register commands for the production bot with `npm run register-commands -- --env-file .env.production --global`.
 - Package import aliases are defined in `package.json` `"imports"`: `#discord/*` → `src/discord/*` and `#roblox/*` → `src/roblox/*`. Imports keep explicit `.ts` extensions (`allowImportingTsExtensions`, `verbatimModuleSyntax`).
 
 ## Project layout rules
