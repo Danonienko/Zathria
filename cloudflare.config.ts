@@ -17,6 +17,8 @@ export default defineConfig((ctx) => {
 				DISCORD_APP_ID: bindings.text(discordApp.id),
 				DISCORD_APP_PUBLIC_KEY: bindings.text(discordApp.publicKey),
 			},
+
+			observability: { enabled: true, issues: { enabled: true }, traces: { enabled: true }, logs: { enabled: true } },
 		},
 	};
 });
