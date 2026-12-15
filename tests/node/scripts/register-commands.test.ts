@@ -500,7 +500,9 @@ describe("with a .env file", () => {
 			const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 
 			expect(await cli([], {}, join(dir, "missing.env"))).toBe(1);
-			expect(consoleError).toHaveBeenLastCalledWith("DISCORD_APP_TOKEN is not set. Add it to .env or the environment.");
+			expect(consoleError).toHaveBeenLastCalledWith(
+				"DISCORD_APP_TOKEN is not set. Add it to the .env file (.env.local, or --env-file) or the environment."
+			);
 		});
 
 		it("prints a thrown value that is not an Error as it is", async () => {

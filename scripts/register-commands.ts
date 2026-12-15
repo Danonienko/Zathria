@@ -6,7 +6,7 @@
  *
  * Registration is a bulk overwrite: any command not in `src/discord/app/commands/index.ts` is deleted from that scope.
  *
- * The token (`DISCORD_APP_TOKEN`) comes from the environment, or from the project's `.env` file. Pass `--env-file
+ * The token (`DISCORD_APP_TOKEN`) comes from the environment, or from the project's `.env.local` file. Pass `--env-file
  * <path>` to read another file instead, such as `.env.production` for the production bot. A relative path is resolved
  * from the working directory, which under `npm run` is the project root.
  *
@@ -94,7 +94,9 @@ export async function registerCommands({
 	guildId,
 }: RegisterCommandsOptions): Promise<RESTPutAPIApplicationCommandsResult> {
 	if (!token) {
-		throw new Error("DISCORD_APP_TOKEN is not set. Add it to .env or the environment.");
+		throw new Error(
+			"DISCORD_APP_TOKEN is not set. Add it to the .env file (.env.local, or --env-file) or the environment."
+		);
 	}
 
 	const res = await register(commands, applicationId, token, guildId, { silent: true });
@@ -310,5 +312,5 @@ export async function cli(args: string[], env: NodeJS.ProcessEnv, defaultEnvFile
 // Runs only when the script is the entry point, which it never is under test.
 /* istanbul ignore if -- @preserve */
 if (import.meta.main) {
-	process.exitCode = await cli(process.argv.slice(2), process.env, join(import.meta.dirname, "..", ".env"));
+	process.exitCode = await cli(process.argv.slice(2), process.env, join(import.meta.dirname, "..", ".env.local"));
 }
