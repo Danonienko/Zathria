@@ -85,7 +85,7 @@ These are handlers for the Roblox-facing API. There is no `handlers/` subdirecto
 ## Working conventions
 
 - Use the editor tools (Edit/Write) to change code, not shell `sed`/heredocs, so the user can see the diffs in VS Code.
-- Always commit changes in logical chunks: one commit per self-contained change (for example, tooling/config, a feature with its tests, docs), not one large commit. Stage files explicitly by path rather than with `git add -A`.
+- Commit only when the user asks. When you do, commit in logical chunks: one commit per self-contained change (for example, tooling/config, a feature with its tests, docs), not one large commit. Stage files explicitly by path rather than with `git add -A`.
 - Do not guess about APIs. `cf`, Vite+, Hono v5, discord-hono and the `cf/config` format are all recent and change quickly. Read the docs below, or the `README.md` / `docs/` in `node_modules`, before making changes you are unsure of. `node_modules/vite-plus/docs/` holds local Vite+ docs.
 
 ## Documentation
