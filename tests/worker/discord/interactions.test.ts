@@ -2,6 +2,8 @@ import { exports } from "cloudflare:workers";
 import { InteractionResponseType, InteractionType } from "discord-api-types/v10";
 import { describe, expect, it, vi } from "vite-plus/test";
 
+import Discord from "#discord/app/index.ts";
+
 import { INTERACTIONS_URL, sendInteraction, signedInteractionRequest } from "./helpers.ts";
 
 describe("POST /discord/interactions", () => {
@@ -48,6 +50,19 @@ describe("POST /discord/interactions", () => {
 		expect(res.status).toBe(500);
 		expect(await res.json()).toEqual({ error: expect.stringContaining("handler") });
 		expect(consoleError).toHaveBeenCalledOnce();
+		consoleError.mockRestore();
+	});
+
+	it("returns 500 with the thrown value as text when it is not an Error", async () => {
+		const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+		const discordFetch = vi.spyOn(Discord, "fetch").mockRejectedValue("not an Error");
+
+		const res = await sendInteraction({ type: InteractionType.Ping });
+
+		expect(res.status).toBe(500);
+		expect(await res.json()).toEqual({ error: "not an Error" });
+		expect(consoleError).toHaveBeenCalledWith("not an Error");
+		discordFetch.mockRestore();
 		consoleError.mockRestore();
 	});
 });
