@@ -15,22 +15,22 @@ The project is still early. Some code exists, but nothing is finished. Expect st
 
 The toolchain is **Vite+** (`vp`, which wraps Vite, Vitest, Oxlint and Oxfmt) driven by the **`cf`** CLI. `cf dev` and `cf build` call `vp dev` and `vp build` under the hood.
 
-| Task                       | Command                                                                                                          |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Local dev server           | `npm run dev` (`cf dev`)                                                                                         |
-| Build                      | `npm run build` (`cf build`)                                                                                     |
-| Deploy                     | `npm run deploy` (`cf deploy`, which builds first)                                                               |
-| Register Discord commands  | `npm run register-commands` (test server; `-- --global`; `-- --env-file .env.production` for another token file) |
-| Format, lint and typecheck | `npm run check` (`cf workers types && vp check`)                                                                 |
-| Typecheck only             | `npm run typecheck`                                                                                              |
-| Format                     | `npm run format` (`vp fmt`)                                                                                      |
-| All tests                  | `npm test` (`vp test`; runs once, no watch)                                                                      |
-| Tests with coverage        | `npm run test:coverage` (Istanbul; report in `coverage/`)                                                        |
-| One test file              | `npx vp test tests/worker/discord/commands/ping.test.ts`                                                         |
-| Tests by name              | `npx vp test -t "<regex>"`                                                                                       |
-| One Vitest project         | `npx vp test --project <name>`                                                                                   |
-| Watch mode                 | `npx vp test watch`                                                                                              |
-| Run a TS script            | `npx vpx scripts/<file>.ts` (do not add `tsx`/`ts-node`)                                                         |
+| Task                       | Command                                                                                                                  |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Local dev server           | `npm run dev` (`cf dev`)                                                                                                 |
+| Build                      | `npm run build` (`cf build`)                                                                                             |
+| Deploy                     | `npm run deploy` (`cf deploy`, which builds first)                                                                       |
+| Register Discord commands  | `npm run register-commands` (development app, test server; `-- --global`; `-- --mode production` for the production app) |
+| Format, lint and typecheck | `npm run check` (`cf workers types && vp check`)                                                                         |
+| Typecheck only             | `npm run typecheck`                                                                                                      |
+| Format                     | `npm run format` (`vp fmt`)                                                                                              |
+| All tests                  | `npm test` (`vp test`; runs once, no watch)                                                                              |
+| Tests with coverage        | `npm run test:coverage` (Istanbul; report in `coverage/`)                                                                |
+| One test file              | `npx vp test tests/worker/discord/commands/ping.test.ts`                                                                 |
+| Tests by name              | `npx vp test -t "<regex>"`                                                                                               |
+| One Vitest project         | `npx vp test --project <name>`                                                                                           |
+| Watch mode                 | `npx vp test watch`                                                                                                      |
+| Run a TS script            | `npx vpx scripts/<file>.ts` (do not add `tsx`/`ts-node`)                                                                 |
 
 - `vp <name>` runs a **built-in** command and `vp run <name>` runs a `package.json` script. They are not the same thing.
 - **`Env` is generated.** `cf workers types` writes `.cloudflare/types/index.d.ts` and infers the global `Env` type from the bindings in `cloudflare.config.ts`. After adding or changing a binding (secret, text var, D1, KV and so on), rerun `npm run typecheck` so `Env` picks it up. `.cloudflare/` is gitignored; never hand-edit it.
@@ -62,10 +62,12 @@ These are handlers for the Roblox-facing API. There is no `handlers/` subdirecto
 ### Configuration and bindings
 
 - `cloudflare.config.ts` is the worker config (the `cf/config` `defineConfig`; it replaces `wrangler.toml`). It declares the entrypoint, the compatibility date, and every binding under `worker.env`.
-- `discord.config.ts` holds the non-secret Discord constants (app ID, public key, test guild ID). They are injected as text bindings.
+- There are **two Discord Apps**: a development bot (local) and a production bot. `discord.config.ts` holds their non-secret constants (`DISCORD_APPS`: app ID and public key for each) and the test server ID.
+  - `cloudflare.config.ts` is a function of the `cf` mode (`ctx.mode`) and binds the matching app with `discordAppFor(ctx.mode)` as the `DISCORD_APP_ID` / `DISCORD_APP_PUBLIC_KEY` text bindings. `cf dev` runs in `development` mode, `cf build` / `cf deploy` in `production`, Vitest in `test` (development app), and `cf workers types` with no mode (development app). Any other mode throws.
+  - `npm run register-commands` takes the same choice through `--mode development|production` (default `development`), which picks both the app and its `.env` file.
 - **Secrets live in `.env.local` (local development) and `.env.production` (production)**, not `.env` and not `.dev.vars`. `DISCORD_APP_TOKEN` is declared with `bindings.secret()`.
-  - `.env.local`: the Cloudflare Vite plugin reads it during `cf dev`, and `npm run register-commands` reads it by default.
-  - `.env.production`: `npm run deploy` uploads every key in it as a Worker secret (`cf deploy --secrets-file`), so it holds Worker secrets only, never `cf` credentials such as `CLOUDFLARE_API_TOKEN`. Register commands for the production bot with `npm run register-commands -- --env-file .env.production --global`.
+  - `.env.local`: the development bot's secrets. The Cloudflare Vite plugin reads it during `cf dev`, and `npm run register-commands` reads it in `development` mode.
+  - `.env.production`: the production bot's secrets. `npm run deploy` uploads every key in it as a Worker secret (`cf deploy --secrets-file`), so it holds Worker secrets only, never `cf` credentials such as `CLOUDFLARE_API_TOKEN`. `npm run register-commands -- --mode production` reads it too.
 - Package import aliases are defined in `package.json` `"imports"`: `#discord/*` → `src/discord/*` and `#roblox/*` → `src/roblox/*`. Imports keep explicit `.ts` extensions (`allowImportingTsExtensions`, `verbatimModuleSyntax`).
 
 ## Project layout rules
