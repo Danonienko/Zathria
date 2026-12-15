@@ -9,7 +9,7 @@
 	"scripts": {
 		"dev": "cf dev",
 		"build": "cf build",
-		"deploy": "cf deploy",
+		"deploy": "cf deploy --secrets-file .env.production",
 		"register-commands": "vpx scripts/register-commands.ts",
 		"check": "cf workers types && vp check",
 		"format": "vp fmt",
