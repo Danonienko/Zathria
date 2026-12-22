@@ -66,7 +66,7 @@ The toolchain is Vite+ (`vp`, which wraps Vite, Vitest, Oxlint and Oxfmt) plus t
 - `discord.config.ts` holds the non-secret IDs and public keys of two Discord Apps, `development` and `production`.
   - `registerCommands.ts` picks the app with `--mode`.
   - `cloudflare.config.ts` picks the app the Worker binds from the config mode. Builds and deploys default to `production`. `cf dev` and tests bind the **development** app, as does any mode without an app of its own. Interactions sent by the other app fail signature verification.
-- `DISCORD_BOT_TOKEN` is the only secret. It is in `.env.local` (development) and `.env.production` (production). `npm run deploy` does not upload it.
+- `DISCORD_BOT_TOKEN` is the only secret. It is in `.env.local` (development) and `.env.production` (production). `npm run deploy` does not upload it; to upload it with a deploy, run `npx cf deploy --secrets-file .env.production`.
 - Tests load `.env.local`, so `env.DISCORD_BOT_TOKEN` is the real development token there. Do not let tests call the Discord API.
 - `registerCommands.ts` registers to a guild whenever `--guild` is given, even with `--global`. Both npm scripts hardcode `--guild`, so global registration means running the script directly with `--global` and no `--guild`.
 
@@ -85,7 +85,7 @@ Inline projects inherit the root config, so keep the Cloudflare plugin inside th
 
 If a package fails to load in a worker test (for example "Module not found" from a CommonJS package), add the exact import path to `deps.optimizer.ssr.include` in the `worker` project. Do not work around it in the tests.
 
-On Windows, run tests from a path with an uppercase drive letter (`C:\`). From `c:\`, every run fails with "Vitest failed to find the runner".
+On Windows, run tests from a path with an uppercase drive letter (`C:\`). From `c:\`, the `node` project fails with "Vitest failed to find the runner", while the `worker` project still passes.
 
 Coverage uses Istanbul because the Workers runtime does not support V8 coverage. Keep `@vitest/coverage-istanbul` at exactly the same version as `vitest`. Code that runs in a child process is not counted.
 
