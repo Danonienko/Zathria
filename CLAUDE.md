@@ -65,7 +65,7 @@ The toolchain is Vite+ (`vp`, which wraps Vite, Vitest, Oxlint and Oxfmt) plus t
 - `cloudflare.config.ts` replaces `wrangler.toml` and declares all bindings under `worker.env`. The global `Env` type is generated from it into `.cloudflare/types/` (gitignored) by `cf workers types`, which `check` and `typecheck` run first. Rerun one of them after changing bindings.
 - `discord.config.ts` holds the non-secret IDs and public keys of two Discord Apps, `development` and `production`.
   - `registerCommands.ts` picks the app with `--mode`.
-  - The Worker always binds the **production** app, including under `cf dev` and in tests. Interactions sent by the development app therefore fail signature verification.
+  - `cloudflare.config.ts` picks the app the Worker binds from the config mode. Builds and deploys default to `production`. `cf dev` and tests bind the **development** app, as does any mode without an app of its own. Interactions sent by the other app fail signature verification.
 - `DISCORD_BOT_TOKEN` is the only secret. It is in `.env.local` (development) and `.env.production` (production). `npm run deploy` does not upload it.
 - Tests load `.env.local`, so `env.DISCORD_BOT_TOKEN` is the real development token there. Do not let tests call the Discord API.
 - `registerCommands.ts` registers to a guild whenever `--guild` is given, even with `--global`. Both npm scripts hardcode `--guild`, so global registration means running the script directly with `--global` and no `--guild`.
