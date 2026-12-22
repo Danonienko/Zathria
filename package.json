@@ -1,0 +1,52 @@
+{
+	"name": "zathria",
+	"private": true,
+	"type": "module",
+	"imports": {
+		"#roblox/*": "./src/roblox/*",
+		"#discord/*": "./src/discord/*",
+		"#lib/*": "./src/lib/*"
+	},
+	"scripts": {
+		"dev": "cf dev",
+		"build": "cf build",
+		"deploy": "cf deploy",
+		"check": "cf workers types && vp check",
+		"format": "vp fmt",
+		"test": "vp test",
+		"typecheck": "cf workers types && vp check --no-fmt --no-lint",
+		"register-commands:dev": "node --env-file=.env.local scripts/registerCommands.ts --mode=development --guild=1468676752912945186",
+		"register-commands:prod": "node --env-file=.env.production scripts/registerCommands.ts --mode=production --guild=1468676752912945186"
+	},
+	"dependencies": {
+		"@hono/swagger-ui": "^0.6.3",
+		"@hono/zod-openapi": "^1.6.4",
+		"discord-hono": "^0.23.1",
+		"hono": "^5.0.3",
+		"http-status-codes": "^2.3.0",
+		"zod": "^4.6.7"
+	},
+	"devDependencies": {
+		"@cloudflare/vite-plugin": "^2.0.0",
+		"@cloudflare/vitest-plugin": "^1.8.3",
+		"@types/node": "^26.6.12",
+		"@vitest/coverage-istanbul": "5.1.2",
+		"cf": "^1.1.0",
+		"discord-api-types": "^0.38.64",
+		"typescript": "^7.0.2",
+		"vite": "npm:@voidzero-dev/vite-plus-core@8.4.4001",
+		"vite-plus": "1.11.1",
+		"vitest": "5.1.2"
+	},
+	"overrides": {
+		"vite": "npm:@voidzero-dev/vite-plus-core@8.4.4001",
+		"vitest": "5.1.2"
+	},
+	"engines": {
+		"node": "^22.23.0 || ^24.22.0 || ^26.12.0"
+	},
+	"allowScripts": {
+		"esbuild@0.28.2": true,
+		"workerd@1.20261216.1": true
+	}
+}
