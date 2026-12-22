@@ -17,6 +17,12 @@ export default defineConfig({
 				test: {
 					name: "worker",
 					include: ["test/worker/**/*.test.ts"],
+					deps: {
+						optimizer: {
+							// Bundles packages that the Workers runtime cannot load as they are, such as CommonJS ones.
+							ssr: { enabled: true, include: ["discord-api-types/v10"] },
+						},
+					},
 				},
 			},
 			{

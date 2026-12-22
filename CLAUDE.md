@@ -79,9 +79,11 @@ The toolchain is Vite+ (`vp`, which wraps Vite, Vitest, Oxlint and Oxfmt) plus t
 `vitest.config.ts` defines two projects, each with its own directory (run one with `npx vp test --project <name>`). Test files placed directly in `test/` are not picked up.
 
 - `node`: `test/node/`, for the code in `scripts/`. Runs in plain Node.
-- `worker`: `test/worker/`, for the code in `src/`. Runs in the Workers runtime via `@cloudflare/vitest-plugin`, using `cloudflare.config.ts`. Call the Worker with `exports.default.fetch(new Request(...))` from `cloudflare:workers`. There are no worker tests yet.
+- `worker`: `test/worker/`, for the code in `src/`. Runs in the Workers runtime via `@cloudflare/vitest-plugin`, using `cloudflare.config.ts`. Call the Worker with `exports.default.fetch(new Request(...))` from `cloudflare:workers`. Discord tests are in `test/worker/discord/`, with one file per command in `commands/`. Call `setupDiscordTests()` from its `helpers.ts` at the top of each file, and run commands with `runCommand(Name.command, options)`. Use discord-hono's own helpers where they fit instead of writing new ones; some, such as `testCommandRequestBodyJson`, are missing from its docs, so check `node_modules/discord-hono/dist/index.d.mts`.
 
 Inline projects inherit the root config, so keep the Cloudflare plugin inside the `worker` project.
+
+If a package fails to load in a worker test (for example "Module not found" from a CommonJS package), add the exact import path to `deps.optimizer.ssr.include` in the `worker` project. Do not work around it in the tests.
 
 On Windows, run tests from a path with an uppercase drive letter (`C:\`). From `c:\`, every run fails with "Vitest failed to find the runner".
 
