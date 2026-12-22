@@ -1,0 +1,95 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project
+
+Zathria is a single Cloudflare Worker, scaffolded with the Cloudflare CLI (`cf`), that serves two things:
+
+- An HTTP-interactions **Discord App**.
+- An **API for a Roblox experience**, called by the Roblox game servers.
+
+Much of the code is stubs. For example, `POST /roblox/boss-results` validates its body, then returns `200` with `"Not implemented"`.
+
+`worker-v3` is a rewrite. Earlier attempts are on the `master`, `development` and `worker-v2` branches; their layout, names and scripts differ, so do not assume anything from them applies here.
+
+## Commands
+
+The toolchain is Vite+ (`vp`, which wraps Vite, Vitest, Oxlint and Oxfmt) plus the `cf` CLI.
+
+| Task                    | Command                                                            |
+| ----------------------- | ------------------------------------------------------------------ |
+| Dev server              | `npm run dev`                                                      |
+| Build / deploy          | `npm run build` / `npm run deploy`                                 |
+| Format, lint, typecheck | `npm run check` (add fixes with `npx vp check --fix`)              |
+| Typecheck only          | `npm run typecheck`                                                |
+| Lint only               | `npx vp lint`                                                      |
+| Format                  | `npm run format`                                                   |
+| All tests               | `npm test` (runs once; `npx vp test watch` to watch)               |
+| One test file           | `npx vp test test/<path>.test.ts`                                  |
+| Tests by name           | `npx vp test -t "<regex>"`                                         |
+| Test coverage           | `npx vp test --coverage` (HTML report in `.vitest/coverage/`)      |
+| Register slash commands | `npm run register-commands:dev` / `npm run register-commands:prod` |
+
+- `vp <name>` runs a built-in command; `vp run <name>` runs a `package.json` script.
+- To find a `cf` command, use `npx cf cli search "<task>"` rather than walking nested `--help`. For Cloudflare docs, use `npx cf docs search "<question>"`. Keep queries anonymous (no IDs, names or domains).
+- `vite` is overridden to Vite+'s core package. Import `defineConfig` from `vite-plus` and test APIs from `vite-plus/test`.
+- `cf`, Vite+, Hono v5 and discord-hono are recent and change quickly. Check the installed package (Vite+ docs are in `node_modules/vite-plus/docs/`) instead of relying on memory.
+
+## Architecture
+
+### Routing
+
+`src/index.ts` is the Worker entrypoint: one root Hono app that mounts both halves.
+
+- **Roblox** routers are mounted under `/roblox` with `app.route()`. They are part of the OpenAPI document at `/openapi.json`, with Swagger UI at `/docs`.
+- **Discord** routes (`POST /discord/interactions`, `GET /discord/health`) forward the raw request to a separate discord-hono app through `Discord.fetch(c.req.raw, c.env, c.executionCtx)`. discord-hono verifies the signature and dispatches the interaction. These are plain Hono routes, so they are not in the OpenAPI document.
+
+### OpenAPI routes (`src/lib/createRouter.ts`, `src/roblox/`)
+
+- Create every router with `createRouter()`, not `new OpenAPIHono()`. It types `Bindings` and installs the hook that turns validation failures into a `422` with the `ValidationErrorSchema` shape. Declare that `422` response on each route that validates input.
+- Routes go in `src/roblox/routes/` (`createRoute` plus `router.openapi(route, handler)`), schemas in `src/roblox/schemas/`.
+- Import `z` from `@hono/zod-openapi`, not `zod`, so `.openapi("Name")` is available.
+- Keep `required: true` on request bodies.
+- Roblox payload fields are PascalCase (`BossName`, `TeamComposition`).
+
+### Discord App (`src/discord/`)
+
+- `init.ts` creates the shared discord-hono `factory`. Build all commands, components and modals from it so they are typed against `Env`.
+- `commands/` has one file per command and an `index.ts` that collects them in an object. A command must be added to that object: both the Worker's `.loader(...)` and `scripts/registerCommands.ts` read from it.
+- `components/index.ts` and `modals/index.ts` are empty and **not yet wired up**. `src/discord/index.ts` loads only `Commands`, so add them to `.loader(...)` when the first one is created.
+- Adding a command or changing its definition (name, description, options) also requires re-registering it with Discord. Handler-only changes do not.
+
+### Configuration
+
+- `cloudflare.config.ts` replaces `wrangler.toml` and declares all bindings under `worker.env`. The global `Env` type is generated from it into `.cloudflare/types/` (gitignored) by `cf workers types`, which `check` and `typecheck` run first. Rerun one of them after changing bindings.
+- `discord.config.ts` holds the non-secret IDs and public keys of two Discord Apps, `development` and `production`.
+  - `registerCommands.ts` picks the app with `--mode`.
+  - The Worker always binds the **production** app, including under `cf dev` and in tests. Interactions sent by the development app therefore fail signature verification.
+- `DISCORD_BOT_TOKEN` is the only secret. It is in `.env.local` (development) and `.env.production` (production). `npm run deploy` does not upload it.
+- Tests load `.env.local`, so `env.DISCORD_BOT_TOKEN` is the real development token there. Do not let tests call the Discord API.
+- `registerCommands.ts` registers to a guild whenever `--guild` is given, even with `--global`. Both npm scripts hardcode `--guild`, so global registration means running the script directly with `--global` and no `--guild`.
+
+### Imports
+
+`#discord/*`, `#roblox/*` and `#lib/*` map to `src/` through `imports` in `package.json`. Keep explicit `.ts` extensions: `scripts/` runs directly in Node with type stripping, and it imports from `src/discord/`. Code reachable from there must avoid syntax Node cannot strip (such as `enum`) and must not import `cloudflare:*` modules.
+
+## Tests
+
+`vitest.config.ts` defines two projects, each with its own directory (run one with `npx vp test --project <name>`). Test files placed directly in `test/` are not picked up.
+
+- `node`: `test/node/`, for the code in `scripts/`. Runs in plain Node.
+- `worker`: `test/worker/`, for the code in `src/`. Runs in the Workers runtime via `@cloudflare/vitest-plugin`, using `cloudflare.config.ts`. Call the Worker with `exports.default.fetch(new Request(...))` from `cloudflare:workers`. There are no worker tests yet.
+
+Inline projects inherit the root config, so keep the Cloudflare plugin inside the `worker` project.
+
+On Windows, run tests from a path with an uppercase drive letter (`C:\`). From `c:\`, every run fails with "Vitest failed to find the runner".
+
+Coverage uses Istanbul because the Workers runtime does not support V8 coverage. Keep `@vitest/coverage-istanbul` at exactly the same version as `vitest`. Code that runs in a child process is not counted.
+
+When an AI agent runs coverage, Vitest hides fully covered files from the terminal table (it turns on `skipFull`). A file in `src/` or `scripts/` that is missing from the table is therefore at 100%, not excluded. To see its numbers, add `--coverage.reporter=json-summary` and read `.vitest/coverage/coverage-summary.json`.
+
+## Working conventions
+
+- Commit only when the user asks. Split commits into self-contained changes and stage files by path, not with `git add -A`.
+- Change code with the editor tools (Edit/Write), not shell `sed` or heredocs, so the user can review diffs in VS Code.
