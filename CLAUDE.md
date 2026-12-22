@@ -87,7 +87,7 @@ If a package fails to load in a worker test (for example "Module not found" from
 
 On Windows, run tests from a path with an uppercase drive letter (`C:\`). From `c:\`, the `node` project fails with "Vitest failed to find the runner", while the `worker` project still passes.
 
-Coverage uses Istanbul because the Workers runtime does not support V8 coverage. Keep `@vitest/coverage-istanbul` at exactly the same version as `vitest`. Code that runs in a child process is not counted.
+Coverage uses Istanbul because Cloudflare's docs list V8 coverage as unsupported, although it works with `@cloudflare/vitest-plugin` 1.13.0. Keep `@vitest/coverage-istanbul` at exactly the same version as `vitest`. Code that runs in a child process is not counted.
 
 When an AI agent runs coverage, Vitest hides fully covered files from the terminal table (it turns on `skipFull`). A file in `src/` or `scripts/` that is missing from the table is therefore at 100%, not excluded. To see its numbers, add `--coverage.reporter=json-summary` and read `.vitest/coverage/coverage-summary.json`.
 

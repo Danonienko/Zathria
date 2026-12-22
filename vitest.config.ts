@@ -4,7 +4,7 @@ import { defineConfig } from "vite-plus";
 export default defineConfig({
 	test: {
 		coverage: {
-			// The Workers runtime does not support V8 coverage.
+			// Cloudflare's docs list V8 coverage as unsupported in the Workers runtime.
 			provider: "istanbul",
 			include: ["src/**/*.ts", "scripts/**/*.ts"],
 			reporter: ["text", "html"],
