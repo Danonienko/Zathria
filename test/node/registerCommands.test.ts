@@ -3,7 +3,8 @@ import { resolve } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import Commands from "#discord/commands/index.ts";
+import features from "#discord/features/index.ts";
+import factory from "#discord/init.ts";
 
 import discordConfig from "../../discord.config.ts";
 import registerCommands from "../../scripts/registerCommands.ts";
@@ -115,12 +116,12 @@ describe("request", () => {
 		);
 	});
 
-	it("sends every command in the commands index", async () => {
+	it("sends every command in the features index", async () => {
 		setArgs("--mode=development", `--guild=${GUILD}`);
 		await registerCommands();
 
 		const body = await new Response(fetchMock.mock.calls[0]?.[1]?.body).json();
-		const expected = JSON.parse(JSON.stringify(Object.values(Commands).map(({ command }) => command)));
+		const expected = JSON.parse(JSON.stringify(factory.getCommands([...features])));
 
 		expect(expected).not.toHaveLength(0);
 		expect(body).toEqual(expected);

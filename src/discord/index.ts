@@ -1,4 +1,4 @@
-import Commands from "./commands/index.ts";
+import features from "./features/index.ts";
 import factory from "./init.ts";
 
 const Discord = factory
@@ -9,6 +9,6 @@ const Discord = factory
 			PUBLIC_KEY: env?.DISCORD_APP_PUBLIC_KEY,
 		}),
 	})
-	.loader(Object.values(Commands));
+	.loader([...features]);
 
 export default Discord;

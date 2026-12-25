@@ -1,7 +1,7 @@
 import { InteractionResponseType } from "discord-api-types/v10";
 import { expect, it } from "vite-plus/test";
 
-import Ping from "#discord/commands/Ping.ts";
+import Ping from "#discord/features/Ping.ts";
 
 import { fetchMock, runCommand, setupDiscordTests } from "../helpers.ts";
 

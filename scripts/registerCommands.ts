@@ -2,7 +2,7 @@ import { parseArgs } from "node:util";
 
 import { register } from "discord-hono";
 
-import Commands from "#discord/commands/index.ts";
+import features from "#discord/features/index.ts";
 import factory from "#discord/init.ts";
 
 import discordConfig from "../discord.config.ts";
@@ -58,7 +58,7 @@ export default async function registerCommands(): Promise<number> {
 	const args = parseCliArgs();
 	const appId = getAppId(args.mode);
 	const token = readBotToken();
-	const commands = factory.getCommands(Object.values(Commands));
+	const commands = factory.getCommands([...features]);
 
 	const response = await register(commands, appId, token, args.guild, { silent: false });
 	const body = await response.text();
