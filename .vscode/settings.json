@@ -1,3 +1,13 @@
 {
-	"cSpell.words": ["voidzero", "Zathria"]
+	"cSpell.words": ["sqlfluff", "voidzero", "Zathria"],
+	"js/ts.preferences.importModuleSpecifierEnding": "js",
+	"better-sql-intellisense.database-local": [],
+	"sqltools.connections": [
+		{
+			"previewLimit": 50,
+			"driver": "SQLite",
+			"database": "C:\\Users\\Daniel\\AppData\\Local\\Temp\\claude\\s\\094764773728\\scratchpad\\sqltools-test.sqlite",
+			"name": "Test Database"
+		}
+	]
 }
