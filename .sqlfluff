@@ -1,0 +1,7 @@
+[sqlfluff]
+dialect = sqlite
+exclude_rules = layout
+
+# `cf` appends its own INSERT to each migration, so the last statement needs a semicolon too.
+[sqlfluff:rules:convention.terminator]
+require_final_semicolon = True

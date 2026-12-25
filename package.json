@@ -13,6 +13,7 @@
 		"deploy": "cf deploy",
 		"check": "cf workers types && vp check",
 		"format": "vp fmt",
+		"lint:sql": "uvx sqlfluff lint migrations",
 		"test": "vp test",
 		"typecheck": "cf workers types && vp check --no-fmt --no-lint",
 		"register-commands:dev": "node --env-file=.env.local scripts/registerCommands.ts --mode=development --guild=1468676752912945186",

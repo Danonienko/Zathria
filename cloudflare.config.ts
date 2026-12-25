@@ -16,6 +16,7 @@ export default defineConfig((context) => {
 				DISCORD_BOT_TOKEN: bindings.secret(),
 				DISCORD_APP_ID: bindings.text(app.id),
 				DISCORD_APP_PUBLIC_KEY: bindings.text(app.publicKey),
+				DATABASE: bindings.d1({ name: "zathria", id: "f7fd6e61-8314-416d-82cd-07f1376362a0" }),
 			},
 			observability: { logs: { enabled: true }, issues: { enabled: true }, traces: { enabled: true } },
 		},
