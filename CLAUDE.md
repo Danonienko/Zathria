@@ -30,6 +30,9 @@ The toolchain is Vite+ (`vp`, which wraps Vite, Vitest, Oxlint and Oxfmt) plus t
 | Tests by name           | `npx vp test -t "<regex>"`                                         |
 | Test coverage           | `npx vp test --coverage` (HTML report in `.vitest/coverage/`)      |
 | Register slash commands | `npm run register-commands:dev` / `npm run register-commands:prod` |
+| Lint SQL migrations     | `npm run lint:sql` (needs `uv` installed)                          |
+| Create a migration      | `npx cf d1 migrations create <message>`                            |
+| Migrate the local D1    | `npx cf d1 migrations apply <database id> --local`                 |
 
 - `vp <name>` runs a built-in command; `vp run <name>` runs a `package.json` script.
 - To find a `cf` command, use `npx cf cli search "<task>"` rather than walking nested `--help`. For Cloudflare docs, use `npx cf docs search "<question>"`. Keep queries anonymous (no IDs, names or domains).
@@ -56,9 +59,21 @@ The toolchain is Vite+ (`vp`, which wraps Vite, Vitest, Oxlint and Oxfmt) plus t
 ### Discord App (`src/discord/`)
 
 - `init.ts` creates the shared discord-hono `factory`. Build all commands, components and modals from it so they are typed against `Env`.
-- `commands/` has one file per command and an `index.ts` that collects them in an object. A command must be added to that object: both the Worker's `.loader(...)` and `scripts/registerCommands.ts` read from it.
-- `components/index.ts` and `modals/index.ts` are empty and **not yet wired up**. `src/discord/index.ts` loads only `Commands`, so add them to `.loader(...)` when the first one is created.
+- `features/` groups code by feature, not by handler type. A feature is a single file (`Ping.ts`), or a folder (`Configure/`) that keeps its command, components, modals and database queries together. A folder's `index.ts` exports an array of its handlers.
+- `features/index.ts` collects the handlers of every feature in one array. A handler must be in that array to work: the Worker's `.loader(...)` loads all of it, and `scripts/registerCommands.ts` registers the commands in it (`factory.getCommands()` skips the rest).
 - Adding a command or changing its definition (name, description, options) also requires re-registering it with Discord. Handler-only changes do not.
+- discord-hono's response methods are easy to mix up:
+  - `c.res()` sends a new message. `c.update().res()` edits the message that the component is on.
+  - Inside `resDefer()`, `c.res()` does nothing. Use `c.followup()`, which **edits** the original response: the deferred reply, or the component's message after `c.update().resDefer()`. To send another message there, call `c.rest("POST", $webhooks$_$_, ...)`.
+  - `c.followup()` and `c.rest()` do not throw when Discord returns an error status.
+
+### Database (`migrations/`)
+
+- The Worker's D1 database is bound as `DATABASE`. Every mode has the same database ID, so the development and production apps share one deployed database. `cf dev` and tests use local databases instead.
+- Change the schema only by adding a migration to `migrations/`. Never edit one that has been applied to the deployed database.
+- `cf d1 migrations apply` changes the **deployed** database unless `--local` is given, so run it without `--local` only when the user asks. It takes the database ID from `cloudflare.config.ts`, not its name.
+- End every statement in a migration with a semicolon, including the last one, because `cf` appends its own `INSERT`. `.sqlfluff` enforces this.
+- D1 throws when a query fails, and `success` is always `true`. Handle errors with `try`/`catch`.
 
 ### Configuration
 
@@ -79,7 +94,9 @@ The toolchain is Vite+ (`vp`, which wraps Vite, Vitest, Oxlint and Oxfmt) plus t
 `vitest.config.ts` defines two projects, each with its own directory (run one with `npx vp test --project <name>`). Test files placed directly in `test/` are not picked up.
 
 - `node`: `test/node/`, for the code in `scripts/`. Runs in plain Node.
-- `worker`: `test/worker/`, for the code in `src/`. Runs in the Workers runtime via `@cloudflare/vitest-plugin`, using `cloudflare.config.ts`. Call the Worker with `exports.default.fetch(new Request(...))` from `cloudflare:workers`. Discord tests are in `test/worker/discord/`, with one file per command in `commands/`. Call `setupDiscordTests()` from its `helpers.ts` at the top of each file, and run commands with `runCommand(Name.command, options)`. Use discord-hono's own helpers where they fit instead of writing new ones; some, such as `testCommandRequestBodyJson`, are missing from its docs, so check `node_modules/discord-hono/dist/index.d.mts`.
+- `worker`: `test/worker/`, for the code in `src/`. Runs in the Workers runtime via `@cloudflare/vitest-plugin`, using `cloudflare.config.ts`. Call the Worker with `exports.default.fetch(new Request(...))` from `cloudflare:workers`. Discord tests are in `test/worker/discord/`, with one file per feature in `features/`. Call `setupDiscordTests()` from its `helpers.ts` at the top of each file, and run commands with `runCommand(Name.command, options)`. For components, or commands that need fields such as `guild_id`, pass the whole interaction to `interact()` (see `Configure.test.ts`). Use discord-hono's own helpers where they fit instead of writing new ones; some, such as `testCommandRequestBodyJson`, are missing from its docs, so check `node_modules/discord-hono/dist/index.d.mts`.
+
+Worker tests use a local D1 database. The setup file `test/worker/applyMigrations.ts` applies everything in `migrations/` to it, so new migrations need no test changes. Each test file gets its own database, but tests in the same file share it, so delete the rows they create between tests. Keep `remoteBindings: false` in `vitest.config.ts`: it stops tests from reaching the deployed database.
 
 Inline projects inherit the root config, so keep the Cloudflare plugin inside the `worker` project.
 
