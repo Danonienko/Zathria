@@ -1,20 +1,17 @@
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { testCommandRequestBodyJson } from "discord-hono";
-import { afterEach, beforeAll, beforeEach, vi } from "vite-plus/test";
+import { beforeAll } from "vite-plus/test";
 
 import app from "../../../src/index.ts";
+import { setupMocks } from "../helpers.ts";
+
+export { consoleError, fetchMock } from "../helpers.ts";
 
 export const HEALTH_URL = "https://example.com/discord/health";
 export const INTERACTIONS_URL = "https://example.com/discord/interactions";
 
 const TIMESTAMP = "1700000000";
-
-// Handlers must not reach the Discord API: the bot token bound in tests is the real development one.
-export const fetchMock = vi.fn<typeof fetch>();
-
-// Assert on this mock, not on `console.error`: the Workers runtime returns a bound wrapper there, not the spy.
-export const consoleError = vi.fn<typeof console.error>();
 
 // Only Discord has the private keys of the real apps, so the tests sign with their own key pair.
 let keys: CryptoKeyPair;
@@ -27,19 +24,7 @@ export function setupDiscordTests() {
 		publicKey = Buffer.from((await crypto.subtle.exportKey("raw", keys.publicKey)) as ArrayBuffer).toString("hex");
 	});
 
-	beforeEach(() => {
-		fetchMock.mockReset();
-		fetchMock.mockRejectedValue(new Error("Tests must not make network requests"));
-		vi.stubGlobal("fetch", fetchMock);
-
-		consoleError.mockReset();
-		vi.spyOn(console, "error").mockImplementation(consoleError);
-	});
-
-	afterEach(() => {
-		vi.restoreAllMocks();
-		vi.unstubAllGlobals();
-	});
+	setupMocks();
 }
 
 export async function generateKeys() {

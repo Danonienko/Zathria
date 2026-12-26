@@ -1,12 +1,13 @@
 import { env } from "cloudflare:workers";
 import { ComponentType, InteractionResponseType, InteractionType, MessageFlags } from "discord-api-types/v10";
 import { testCommandRequestBodyJson } from "discord-hono";
-import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { beforeEach, describe, expect, it } from "vite-plus/test";
 
 import Configure from "#discord/features/Configure/Command.ts";
 import ConfigPanel from "#discord/features/Configure/ConfigPanel.ts";
 import { getBossResultsChannelId, setBossResultsChannel } from "#discord/features/Configure/Database.ts";
 
+import { breakDatabase } from "../../helpers.ts";
 import { consoleError, fetchMock, interact, setupDiscordTests } from "../helpers.ts";
 
 const GUILD = "123";
@@ -37,14 +38,6 @@ function panelShowing(channelId?: string) {
 			components: expect.arrayContaining([{ type: ComponentType.ActionRow, components: [select] }]),
 		}),
 	];
-}
-
-function breakDatabase() {
-	const error = new Error("D1_ERROR: test");
-	vi.spyOn(env.DATABASE, "prepare").mockImplementation(() => {
-		throw error;
-	});
-	return error;
 }
 
 describe("/configure", () => {
