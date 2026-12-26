@@ -1,0 +1,53 @@
+name: CI
+
+# When to run.
+on:
+  # Every pull request, and every new commit pushed to it.
+  pull_request:
+  # After a merge, because the merged code can differ from what the pull request tested.
+  push:
+    branches: [staging, master]
+
+# What GitHub lets this workflow do with the repository: read the code, nothing else.
+permissions:
+  contents: read
+
+# A new commit to a pull request cancels the run of the previous one, which is out of date.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    env:
+      # The tests only need a value to exist. Never put a real token here.
+      DISCORD_BOT_TOKEN: fake-token
+      CF_SEND_TELEMETRY: "false"
+
+    steps:
+      # The machine starts empty, so download the code and install Node first.
+      - name: Check out the code
+        uses: actions/checkout@v6
+
+      - name: Install Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+
+      # Unlike `npm install`, this installs exactly what package-lock.json lists.
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check formatting, lint and types
+        run: npm run check
+
+      - name: Run the tests
+        run: npm test
+
+      # Builds the Worker without uploading it, so it needs no Cloudflare login.
+      - name: Check that the Worker builds
+        run: npm run deploy -- --dry-run
