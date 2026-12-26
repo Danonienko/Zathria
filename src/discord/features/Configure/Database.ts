@@ -7,7 +7,6 @@ export async function getBossResultsChannelId(db: D1Database, guild_id: string) 
 		.bind(guild_id)
 		.first<string>("boss_results_channel");
 }
-
 export async function setBossResultsChannel(db: D1Database, guild_id: string, channelId: string) {
 	return db
 		.prepare(`
