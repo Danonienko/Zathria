@@ -14,7 +14,7 @@ const BOT_TOKEN = "test-token";
 const RESULTS: BossResults = {
 	BossName: "Test Boss",
 	GameMode: "Normal",
-	Rank: "S+",
+	Rank: "Omega Plus",
 	Score: 98765,
 	Time: "12:34",
 	Casualties: 1,
@@ -24,7 +24,7 @@ const RESULTS: BossResults = {
 		{
 			ID: "1",
 			Name: "Player",
-			Contribution: 100,
+			Contribution: 1,
 			Damage: 50000,
 			Healing: 0,
 			Casualties: 1,
@@ -33,6 +33,10 @@ const RESULTS: BossResults = {
 			Loadout: ["Sword"],
 		},
 	],
+	Bonuses: ["Test Bonus"],
+	Penalties: [],
+	GameVersion: "1.0.0",
+	PlaceVersion: 1,
 };
 
 setupMocks();
@@ -134,13 +138,14 @@ describe("rejecting a request", () => {
 	it("returns 422 with the path of every invalid field", async () => {
 		const [player] = RESULTS.TeamComposition;
 		const response = await post(
-			JSON.stringify({ ...RESULTS, Score: "high", TeamComposition: [{ ...player, Loadout: undefined }] })
+			JSON.stringify({ ...RESULTS, Rank: "S+", Score: "high", TeamComposition: [{ ...player, Loadout: undefined }] })
 		);
 
 		expect(response.status).toBe(422);
 		await expect(response.json()).resolves.toEqual({
 			message: "Validation failed",
 			issues: [
+				{ path: "Rank", message: expect.any(String) },
 				{ path: "Score", message: expect.any(String) },
 				{ path: "TeamComposition.0.Loadout", message: expect.any(String) },
 			],
