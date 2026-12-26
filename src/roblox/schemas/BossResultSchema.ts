@@ -12,9 +12,10 @@ export const PlayerSchema = z
 		XP: z.number(),
 		Loadout: z.array(z.string()),
 	})
+	.readonly()
 	.openapi("Player");
 
-const BossResultSchema = z
+const BossResultsSchema = z
 	.object({
 		BossName: z.string(),
 		GameMode: z.string(),
@@ -26,9 +27,10 @@ const BossResultSchema = z
 		PeakDPS: z.number(),
 		TeamComposition: z.array(PlayerSchema),
 	})
+	.readonly()
 	.openapi("BossResult");
 
 export type Player = z.infer<typeof PlayerSchema>;
-export type BossResult = z.infer<typeof BossResultSchema>;
+export type BossResults = z.infer<typeof BossResultsSchema>;
 
-export default BossResultSchema;
+export default BossResultsSchema;

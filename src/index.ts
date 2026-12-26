@@ -4,7 +4,7 @@ import { StatusCodes } from "http-status-codes";
 import Discord from "#discord/index.ts";
 import createRouter from "#lib/createRouter.ts";
 
-import bossResults from "./roblox/routes/boss-results.ts";
+import bossResults from "./roblox/routes/boss-results/index.ts";
 
 const app = createRouter();
 
