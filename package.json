@@ -16,8 +16,9 @@
 		"lint:sql": "uvx sqlfluff lint migrations",
 		"test": "vp test",
 		"typecheck": "cf workers types && vp check --no-fmt --no-lint",
-		"register-commands:dev": "node --env-file=.env.local scripts/registerCommands.ts --mode=development --guild=1468676752912945186",
-		"register-commands:prod": "node --env-file=.env.production scripts/registerCommands.ts --mode=production --guild=1468676752912945186"
+		"register-commands:development": "node --env-file=.env.local scripts/registerCommands.ts --mode=development --guild=1468676752912945186",
+		"register-commands:staging": "node --env-file=.env.staging scripts/registerCommands.ts --mode=staging --guild=1468676752912945186",
+		"register-commands:production": "node --env-file=.env.production scripts/registerCommands.ts --mode=production --guild=584891032202772517"
 	},
 	"dependencies": {
 		"@hono/swagger-ui": "^0.6.3",

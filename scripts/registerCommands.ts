@@ -1,3 +1,4 @@
+import assert from "node:assert";
 import { parseArgs } from "node:util";
 
 import { register } from "discord-hono";
@@ -5,71 +6,60 @@ import { register } from "discord-hono";
 import features from "#discord/features/index.ts";
 import factory from "#discord/init.ts";
 
+import type { DiscordApp } from "../discord.config.ts";
 import discordConfig from "../discord.config.ts";
-
-type Mode = "development" | "production";
-
-interface ParsedArgs {
-	readonly mode: Mode;
-	readonly guild?: string;
-	readonly global: boolean;
-}
 
 const TOKEN_VARIABLE = "DISCORD_BOT_TOKEN";
 
-function parseCliArgs(): ParsedArgs {
+function parseCliArgs() {
 	const { values } = parseArgs({
 		strict: true,
 		options: {
 			mode: { type: "string" },
 			guild: { type: "string" },
-			global: { type: "boolean", default: false },
 		},
 	});
 
-	let mode: Mode | undefined;
-	if (values.mode === "development" || values.mode === "production") mode = values.mode;
-	if (!mode) throw new Error("Invalid mode. --mode must be 'development' or 'production'");
+	return values;
+}
 
-	if (!values.guild && !values.global) throw new Error("--guild must be provided if --global is omitted");
-	if (values.guild && values.global)
-		console.warn(
-			"Both --guild and --global were given; registering to the guild only. To register globally, omit --guild"
-		);
+function parseEnv() {
+	const token = process.env[TOKEN_VARIABLE];
+	assert(token, `${TOKEN_VARIABLE} is either missing or empty`);
 
 	return {
-		global: values.global,
-		mode: mode,
-		guild: values.guild,
+		token,
 	};
 }
 
-function readBotToken(): string {
-	const token = process.env[TOKEN_VARIABLE];
-	if (!token) throw new Error(`Variable ${TOKEN_VARIABLE} is empty or missing`);
-	return token;
+function getApp(mode: string): DiscordApp {
+	const app: DiscordApp | undefined = discordConfig.apps[mode as keyof typeof discordConfig.apps];
+	assert(app, `App "${mode}" not found`);
+	return app;
 }
 
-function getAppId(mode: Mode): string {
-	return discordConfig.apps[mode].id;
+export async function registerCommands(): Promise<number> {
+	try {
+		const args = parseCliArgs();
+		assert(args.mode, "--mode must be supplied.");
+		assert(args.guild, "--guild must be supplied. Registering commands globally is not allowed.");
+
+		const env = parseEnv();
+		const app = getApp(args.mode);
+
+		const response = await register(factory.getCommands([...features]), app.id, env.token, args.guild, {
+			silent: false,
+		});
+		const body = await response.text();
+
+		if (!response.ok) throw new Error(body);
+
+		console.log(JSON.parse(body));
+		return 0;
+	} catch (error) {
+		console.error(error instanceof Error ? error.message : error);
+		return 1;
+	}
 }
 
-export default async function registerCommands(): Promise<number> {
-	const args = parseCliArgs();
-	const appId = getAppId(args.mode);
-	const token = readBotToken();
-	const commands = factory.getCommands([...features]);
-
-	const response = await register(commands, appId, token, args.guild, { silent: false });
-	const body = await response.text();
-
-	if (!response.ok) return 1;
-
-	const parsed = JSON.parse(body);
-	console.log(parsed);
-	return 0;
-}
-
-// Covered by the "process exit code" tests, which run in a child process that coverage cannot track.
-/* istanbul ignore if -- @preserve */
 if (import.meta.main) process.exitCode = await registerCommands();
