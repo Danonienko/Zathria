@@ -11,7 +11,7 @@ Zathria is a single Cloudflare Worker, scaffolded with the Cloudflare CLI (`cf`)
 
 The two halves meet in the database: server managers pick a channel with the Discord `/configure` command, and `POST /roblox/boss-results` posts each boss result to every configured channel.
 
-The project is a work in progress, so expect stubs and `TODO` comments. For example, boss results are still sent as a plain test message, and `buildBossResultsEmbed()` is empty.
+The project is a work in progress, so expect stubs and `TODO` comments. For example, boss results are still sent as a plain test message: `buildBossResultsEmbed()` and the image helpers in `GameData.ts` exist, but the route does not use them yet.
 
 `worker-v3` is a rewrite. Earlier attempts are on the `master`, `development` and `worker-v2` branches; their layout, names and scripts differ, so do not assume anything from them applies here.
 
@@ -19,22 +19,24 @@ The project is a work in progress, so expect stubs and `TODO` comments. For exam
 
 The toolchain is Vite+ (`vp`, which wraps Vite, Vitest, Oxlint and Oxfmt) plus the `cf` CLI.
 
-| Task                    | Command                                                            |
-| ----------------------- | ------------------------------------------------------------------ |
-| Dev server              | `npm run dev`                                                      |
-| Build / deploy          | `npm run build` / `npm run deploy`                                 |
-| Format, lint, typecheck | `npm run check` (add fixes with `npx vp check --fix`)              |
-| Typecheck only          | `npm run typecheck`                                                |
-| Lint only               | `npx vp lint`                                                      |
-| Format                  | `npm run format`                                                   |
-| All tests               | `npm test` (runs once; `npx vp test watch` to watch)               |
-| One test file           | `npx vp test test/<path>.test.ts`                                  |
-| Tests by name           | `npx vp test -t "<regex>"`                                         |
-| Test coverage           | `npx vp test --coverage` (HTML report in `.vitest/coverage/`)      |
-| Register slash commands | `npm run register-commands:dev` / `npm run register-commands:prod` |
-| Lint SQL migrations     | `npm run lint:sql` (needs `uv` installed)                          |
-| Create a migration      | `npx cf d1 migrations create <message>`                            |
-| Migrate the local D1    | `npx cf d1 migrations apply <database id> --local`                 |
+| Task                    | Command                                                                       |
+| ----------------------- | ----------------------------------------------------------------------------- |
+| Dev server              | `npm run dev`                                                                 |
+| Build                   | `npm run build`                                                               |
+| Deploy to staging       | `npm run deploy -- --mode=staging --secrets-file=.env.staging`                |
+| Deploy to production    | `npm run deploy -- --secrets-file=.env.production`                            |
+| Format, lint, typecheck | `npm run check` (add fixes with `npx vp check --fix`)                         |
+| Typecheck only          | `npm run typecheck`                                                           |
+| Lint only               | `npx vp lint`                                                                 |
+| Format                  | `npm run format`                                                              |
+| All tests               | `npm test` (runs once; `npx vp test watch` to watch)                          |
+| One test file           | `npx vp test test/<path>.test.ts`                                             |
+| Tests by name           | `npx vp test -t "<regex>"`                                                    |
+| Test coverage           | `npx vp test --coverage` (HTML report in `.vitest/coverage/`)                 |
+| Register slash commands | `npm run register-commands:<mode>` (`development`, `staging` or `production`) |
+| Lint SQL migrations     | `npm run lint:sql` (needs `uv` installed)                                     |
+| Create a migration      | `npx cf d1 migrations create <message>`                                       |
+| Migrate the local D1    | `npx cf d1 migrations apply <database id> --local`                            |
 
 - `vp <name>` runs a built-in command; `vp run <name>` runs a `package.json` script.
 - To find a `cf` command, use `npx cf cli search "<task>"` rather than walking nested `--help`. For Cloudflare docs, use `npx cf docs search "<question>"`. Keep queries anonymous (no IDs, names or domains).
@@ -49,16 +51,18 @@ The toolchain is Vite+ (`vp`, which wraps Vite, Vitest, Oxlint and Oxfmt) plus t
 
 - **Roblox** routers are mounted under `/roblox` with `app.route()`. They are part of the OpenAPI document at `/openapi.json`, with Swagger UI at `/docs`.
 - **Discord** routes (`POST /discord/interactions`, `GET /discord/health`) forward the raw request to a separate discord-hono app through `Discord.fetch(c.req.raw, c.env, c.executionCtx)`. discord-hono verifies the signature and dispatches the interaction. These are plain Hono routes, so they are not in the OpenAPI document.
+- **Static files** in `public/` are deployed with the Worker and served from the root (`public/images/ranks/s.png` is `/images/ranks/s.png`). A request that matches a file never reaches the Worker code, so do not add files whose path matches a route.
 
 ### OpenAPI routes (`src/lib/createRouter.ts`, `src/roblox/`)
 
 - Create every router with `createRouter()`, not `new OpenAPIHono()`. It types `Bindings` and installs the hook that turns validation failures into a `422` with the `ValidationErrorSchema` shape. Declare that `422` response on each route that validates input.
-- Routes go in `src/roblox/routes/` (`createRoute` plus `router.openapi(route, handler)`), schemas in `src/roblox/schemas/`. A route that needs helpers is a folder, such as `boss-results/`: `index.ts` exports the router, and `Builders.ts` builds the Discord messages it sends.
+- Routes go in `src/roblox/routes/` (`createRoute` plus `router.openapi(route, handler)`), schemas in `src/roblox/schemas/`. A route that needs helpers is a folder, such as `boss-results/`: `index.ts` exports the router, `Builders.ts` builds the Discord messages it sends, and `GameData.ts` maps ranks, game modes, bosses and branding to image URLs. Those URLs always point at the production Worker, even from staging.
 - Declare every status a route returns in its `responses`, including `500`. A route with a JSON body also returns `400` for malformed JSON and `415` for another `Content-Type`. Hono sends both as plain text, without calling the validation hook. For unexpected errors, log the error with `console.error` and return a fixed message, because D1's messages can expose table and column names.
 - To send Discord messages from a Roblox route, use `createRest(c.env.DISCORD_BOT_TOKEN)` from discord-hono. Send to several channels with `Promise.allSettled`, so one failure does not stop the rest. Then check for both rejected promises and responses that are not `ok`, because `rest()` does not throw when Discord returns an error status.
 - Import `z` from `@hono/zod-openapi`, not `zod`, so `.openapi("Name")` is available.
 - Keep `required: true` on request bodies.
 - Roblox payload fields are PascalCase (`BossName`, `TeamComposition`).
+- `Rank` and `GameMode` are enums (`RankSchema`, `GameModeSchema`), so a new rank or game mode in the game must be added there first, or its results are rejected with a `422`. `BossName` is a free string.
 
 ### Discord App (`src/discord/`)
 
@@ -75,21 +79,28 @@ The toolchain is Vite+ (`vp`, which wraps Vite, Vitest, Oxlint and Oxfmt) plus t
 
 - Queries used by one Discord feature go in that feature's folder (`Configure/Database.ts`). Queries used outside the Discord features go in `src/lib/database.ts`.
 - `guild_config` has one row per Discord server. Its setting columns are nullable, and `NULL` means the setting has not been configured.
-- The Worker's D1 database is bound as `DATABASE`. Every mode has the same database ID, so the development and production apps share one deployed database. `cf dev` and tests use local databases instead.
-- Change the schema only by adding a migration to `migrations/`. Never edit one that has been applied to the deployed database.
-- `cf d1 migrations apply` changes the **deployed** database unless `--local` is given, so run it without `--local` only when the user asks. It takes the database ID from `cloudflare.config.ts`, not its name.
+- The Worker's D1 database is bound as `DATABASE`. There are two deployed databases: `zathria-staging` for the `staging` mode, and `zathria` for production. `cf dev` and tests use local databases instead. Every mode except `staging` has the `zathria` ID, so use that ID to migrate the database of `cf dev`.
+- Change the schema only by adding a migration to `migrations/`. Never edit one that has been applied to a deployed database.
+- `cf d1 migrations apply` changes a **deployed** database unless `--local` is given, so run it without `--local` only when the user asks. It takes the database ID from `cloudflare.config.ts`, not its name. Each new migration has to be applied to both deployed databases, staging first.
 - End every statement in a migration with a semicolon, including the last one, because `cf` appends its own `INSERT`. `.sqlfluff` enforces this.
 - D1 throws when a query fails, and `success` is always `true`. Handle errors with `try`/`catch`.
 
 ### Configuration
 
 - `cloudflare.config.ts` replaces `wrangler.toml` and declares all bindings under `worker.env`. The global `Env` type is generated from it into `.cloudflare/types/` (gitignored) by `cf workers types`, which `check` and `typecheck` run first. Rerun one of them after changing bindings.
-- `discord.config.ts` holds the non-secret IDs and public keys of two Discord Apps, `development` and `production`.
-  - `registerCommands.ts` picks the app with `--mode`.
-  - `cloudflare.config.ts` picks the app the Worker binds from the config mode. Builds and deploys default to `production`. `cf dev` and tests bind the **development** app, as does any mode without an app of its own. Interactions sent by the other app fail signature verification.
-- `DISCORD_BOT_TOKEN` is the only secret. It is in `.env.local` (development) and `.env.production` (production). `npm run deploy` does not upload it; to upload it with a deploy, run `npx cf deploy --secrets-file .env.production`.
+- The config mode (`--mode`) picks the Worker name, database and Discord App. Builds and deploys default to `production`.
+
+  | Mode          | Worker            | Database          | Discord App   | Bot token         |
+  | ------------- | ----------------- | ----------------- | ------------- | ----------------- |
+  | `development` | local (`cf dev`)  | local             | `development` | `.env.local`      |
+  | `staging`     | `zathria-staging` | `zathria-staging` | `staging`     | `.env.staging`    |
+  | `production`  | `zathria`         | `zathria`         | `production`  | `.env.production` |
+
+- Only `staging` has its own Worker name and database. **Deploying with any other mode replaces the production Worker**, so check the Worker name in the output of `cf deploy`.
+- `discord.config.ts` holds the non-secret IDs and public keys of the three Discord Apps. Tests bind the **development** app, as does any mode without an app of its own. Interactions sent by another app fail signature verification.
+- `DISCORD_BOT_TOKEN` is the only secret. Deploys upload it only when `--secrets-file` is given. Use the file of the same mode: the token must belong to the Discord App that the mode binds.
 - Tests load `.env.local`, so `env.DISCORD_BOT_TOKEN` is the real development token there. Do not let tests call the Discord API. `setupMocks()` blocks `fetch` (see [Tests](#tests)).
-- `registerCommands.ts` registers to a guild whenever `--guild` is given, even with `--global`. Both npm scripts hardcode `--guild`, so global registration means running the script directly with `--global` and no `--guild`.
+- `registerCommands.ts` requires both `--mode` (which Discord App) and `--guild` (which server). It does not support global registration, and refuses an empty `--guild` because discord-hono would then register globally. The npm scripts hardcode both; production registers to a different server than development and staging. On any failure the script prints the error message and exits with `1`.
 
 ### Imports
 
@@ -108,7 +119,7 @@ Shared helpers for worker tests are in `test/worker/helpers.ts`. Call `setupMock
 - **Roblox** tests are in `test/worker/roblox/`, with one file per route. If the route sends Discord messages, bind a fake `DISCORD_BOT_TOKEN` (see `boss-results.test.ts`).
 - `test/worker/openapi.test.ts` lists every path in the OpenAPI document, so update it when adding a Roblox route.
 
-Worker tests use a local D1 database. The setup file `test/worker/applyMigrations.ts` applies everything in `migrations/` to it, so new migrations need no test changes. Each test file gets its own database, but tests in the same file share it, so delete the rows they create between tests. Keep `remoteBindings: false` in `vitest.config.ts`: it stops tests from reaching the deployed database.
+Worker tests use a local D1 database. The setup file `test/worker/applyMigrations.ts` applies everything in `migrations/` to it, so new migrations need no test changes. Each test file gets its own database, but tests in the same file share it, so delete the rows they create between tests. Keep `remoteBindings: false` in `vitest.config.ts`: it stops tests from reaching a deployed database.
 
 Inline projects inherit the root config, so keep the Cloudflare plugin inside the `worker` project.
 
