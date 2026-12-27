@@ -176,6 +176,14 @@ The first release is tagged `v1.0.0`, on the commit that merged `staging` into `
 
 `.github/workflows/branch-policy.yml` fails pull requests into `master` that do not come from `staging`. It runs from the copy on `master`, so changes to it take effect only once they are there.
 
+GitHub rulesets protect `staging` and `master`. They are set on GitHub, not in this repository, so read them with `gh api "repos/{owner}/{repo}/rulesets"`. Change them only when the user asks.
+
+- `Protected` covers both branches. It requires a pull request merged with a merge commit, signed commits, and a passing `verify` check. Nobody can bypass it, so never push to these branches directly.
+- `Release Path` covers `master`. It requires the `Only staging can merge into master` check.
+- `Release Owner` covers `master`. It blocks every update, except pull requests merged by a repository admin.
+
+The required checks are matched by job name. When renaming the `verify` job or the job in `branch-policy.yml`, update the ruleset too, or pull requests wait forever for a check that never runs.
+
 ## Working conventions
 
 - Commit only when the user asks. Split commits into self-contained changes and stage files by path, not with `git add -A`.
