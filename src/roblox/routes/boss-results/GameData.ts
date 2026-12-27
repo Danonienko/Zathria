@@ -1,6 +1,6 @@
 import type { GameMode, Rank } from "#roblox/schemas/BossResultSchema.ts";
 
-const BASE_URL = "https://zathria.danonienko.workers.dev/images";
+const BASE_URL = "https://zathria-cdn.danonienko.dev";
 
 const RANKS: Record<Rank, string> = {
 	"Omega Plus": "omega-plus.png",
@@ -21,7 +21,7 @@ export function getRankImage<T extends Rank>(rank: T): `${typeof BASE_URL}/ranks
 
 const MODES: Record<GameMode, string> = {
 	Casual: "casual.png",
-	Normal: "normal.png",
+	Normal: "default.png",
 	Legacy: "legacy.png",
 	Competitive: "competitive.png",
 	DMD: "dmd.png",
