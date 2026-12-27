@@ -11,7 +11,7 @@ Zathria is a single Cloudflare Worker, scaffolded with the Cloudflare CLI (`cf`)
 
 The two halves meet in the database: server managers pick a channel with the Discord `/configure` command, and `POST /roblox/boss-results` posts each boss result to every configured channel.
 
-The project is a work in progress, so expect gaps. For example, the game modes Elysium and ULTRADEFENSE have no image yet.
+The project is a work in progress, so expect gaps. For example, the game mode Elysium has no image yet.
 
 The code on `master` is a rewrite that shares no Git history with the earlier attempts. Those are kept only as the tags `archive/legacy-worker-v1`, `archive/legacy-worker-v1-development` and `archive/legacy-worker-v2`. Their layout, names and scripts differ, so do not assume anything from them applies here.
 
@@ -164,6 +164,8 @@ When an AI agent runs coverage, Vitest hides fully covered files from the termin
 ## Continuous integration and deployment
 
 Changes move from a feature branch to `development`, then `staging`, then `master`, through pull requests. Merge `development` into `staging` and `staging` into `master` with a merge commit, not a squash, so the branches keep a shared history.
+
+The first release is tagged `v1.0.0`, on the commit that merged `staging` into `master`. The tag is signed and annotated. CI does not create tags, and pushing one does not deploy anything.
 
 `.github/workflows/ci.yml` has two jobs:
 
