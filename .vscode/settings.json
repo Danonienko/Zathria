@@ -11,5 +11,6 @@
 		"voidzero",
 		"Zathria"
 	],
-	"js/ts.preferences.importModuleSpecifierEnding": "js"
+	"js/ts.preferences.importModuleSpecifierEnding": "js",
+	"js/ts.tsdk.path": "node_modules\\typescript"
 }
