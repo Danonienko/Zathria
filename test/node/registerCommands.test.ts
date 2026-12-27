@@ -107,6 +107,17 @@ it("returns 1 when Discord rejects the request", async () => {
 	expect(console.error).toHaveBeenLastCalledWith(JSON.stringify(unauthorized));
 });
 
+it.each([
+	{ name: "the message of an error", thrown: new Error("boom") },
+	{ name: "a thrown value that is not an error", thrown: "boom" },
+])("returns 1 and prints $name when the request fails", async ({ thrown }) => {
+	fetchMock.mockRejectedValue(thrown);
+	setArgs("--mode=development", `--guild=${GUILD}`);
+
+	await expect(registerCommands()).resolves.toBe(1);
+	expect(console.error).toHaveBeenLastCalledWith("boom");
+});
+
 // `import.meta.main` is only true when Node runs the file directly, so the exit code needs a real process.
 describe("process exit code", () => {
 	const script = resolve(import.meta.dirname, "../../scripts/registerCommands.ts");

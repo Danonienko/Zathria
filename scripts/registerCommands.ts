@@ -62,4 +62,6 @@ export async function registerCommands(): Promise<number> {
 	}
 }
 
+// The tests run this line in a child process, which coverage does not count.
+/* istanbul ignore if -- @preserve */
 if (import.meta.main) process.exitCode = await registerCommands();
