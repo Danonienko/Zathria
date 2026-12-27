@@ -64,7 +64,8 @@ The toolchain is Vite+ (`vp`, which wraps Vite, Vitest, Oxlint and Oxfmt) plus t
 - Keep `required: true` on request bodies.
 - Roblox payload fields are PascalCase (`BossName`, `TeamComposition`).
 - `Rank`, `GameMode` and `BossName` are enums (`RankSchema`, `GameModeSchema`, `BossNameSchema`) whose values must match the names the game sends exactly. Add a new rank, game mode or boss there and in `GameData.ts` before the game sends it, or its results are rejected with a `422`.
-- `Contribution` is a fraction from 0 to 1. The embed shows it as a percentage.
+- The game sends percentages as decimals (`0.33` for 33%), such as a player's `Contribution`. Multiply them by 100 to display them.
+- A team in the game has at most 8 players, so `TeamComposition` never has more. The schema does not enforce this. A full team fits well within Discord's description limit.
 - Discord rejects the whole message when an embed breaks one of its limits (4096 characters in the description, 1024 in a field value, 6000 in total). Do not send an empty field value either: `buildBossResultsEmbed()` shows "None" for empty bonuses or penalties.
 
 ### Images (Cloudflare R2)
