@@ -176,6 +176,8 @@ The first release is tagged `v1.0.0`, on the commit that merged `staging` into `
 
 `.github/workflows/branch-policy.yml` fails pull requests into `master` that do not come from `staging`. It runs from the copy on `master`, so changes to it take effect only once they are there.
 
+GitHub blocks `pull_request_target`, the event that triggers it, by default in public repositories. An Actions policy on GitHub (Settings > Actions > Policies) allows that event for this one file. Without the policy, the workflow ends in `startup_failure` and its required check never reports, so pull requests into `master` cannot be merged. The policy matches the file by path, so update it when renaming the file. Read it with `gh api "repos/{owner}/{repo}/actions/policies"`, and change it only when the user asks.
+
 GitHub rulesets protect `staging` and `master`. They are set on GitHub, not in this repository, so read them with `gh api "repos/{owner}/{repo}/rulesets"`. Change them only when the user asks.
 
 - `Protected` covers both branches. It requires a pull request merged with a merge commit, signed commits, and a passing `verify` check. Nobody can bypass it, so never push to these branches directly.
