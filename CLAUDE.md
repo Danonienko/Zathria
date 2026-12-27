@@ -13,7 +13,7 @@ The two halves meet in the database: server managers pick a channel with the Dis
 
 The project is a work in progress, so expect gaps. For example, the game modes Elysium and ULTRADEFENSE have no image yet.
 
-`worker-v3` is a rewrite. Earlier attempts are on the `master`, `development` and `worker-v2` branches; their layout, names and scripts differ, so do not assume anything from them applies here.
+The code on `master` is a rewrite that shares no Git history with the earlier attempts. Those are kept only as the tags `archive/legacy-worker-v1`, `archive/legacy-worker-v1-development` and `archive/legacy-worker-v2`. Their layout, names and scripts differ, so do not assume anything from them applies here.
 
 ## Commands
 
@@ -57,13 +57,14 @@ The toolchain is Vite+ (`vp`, which wraps Vite, Vitest, Oxlint and Oxfmt) plus t
 ### OpenAPI routes (`src/lib/createRouter.ts`, `src/roblox/`)
 
 - Create every router with `createRouter()`, not `new OpenAPIHono()`. It types `Bindings` and installs the hook that turns validation failures into a `422` with the `ValidationErrorSchema` shape. Declare that `422` response on each route that validates input.
-- Routes go in `src/roblox/routes/` (`createRoute` plus `router.openapi(route, handler)`), schemas in `src/roblox/schemas/`. A route that needs helpers is a folder, such as `boss-results/`: `index.ts` exports the router, `Builders.ts` builds the Discord messages it sends, and `GameData.ts` maps ranks, game modes, bosses and branding to image URLs.
+- Routes go in `src/roblox/routes/` (`createRoute` plus `router.openapi(route, handler)`), schemas in `src/roblox/schemas/`. A route that needs helpers is a folder, such as `boss-results/`: `index.ts` exports the router, `Builders.ts` builds the Discord messages it sends, and `GameData.ts` maps ranks, game modes, bosses and branding to image URLs, and ranks to embed colors.
 - Declare every status a route returns in its `responses`, including `500`. A route with a JSON body also returns `400` for malformed JSON and `415` for another `Content-Type`. Hono sends both as plain text, without calling the validation hook. For unexpected errors, log the error with `console.error` and return a fixed message, because D1's messages can expose table and column names.
 - To send Discord messages from a Roblox route, use `createRest(c.env.DISCORD_BOT_TOKEN)` from discord-hono. Send to several channels with `Promise.allSettled`, so one failure does not stop the rest. Then check for both rejected promises and responses that are not `ok`, because `rest()` does not throw when Discord returns an error status.
 - Import `z` from `@hono/zod-openapi`, not `zod`, so `.openapi("Name")` is available.
 - Keep `required: true` on request bodies.
 - Roblox payload fields are PascalCase (`BossName`, `TeamComposition`).
 - `Rank`, `GameMode` and `BossName` are enums (`RankSchema`, `GameModeSchema`, `BossNameSchema`) whose values must match the names the game sends exactly. Add a new rank, game mode or boss there and in `GameData.ts` before the game sends it, or its results are rejected with a `422`.
+- A new rank also needs a color in `RANK_COLORS`. Use `0xfffffe` for white, because Discord shows `0xffffff` as an embed without a color.
 - The game sends percentages as decimals (`0.33` for 33%), such as a player's `Contribution`. Multiply them by 100 to display them.
 - A team in the game has at most 8 players, so `TeamComposition` never has more. The schema does not enforce this. A full team fits well within Discord's description limit.
 - Discord rejects the whole message when an embed breaks one of its limits (4096 characters in the description, 1024 in a field value, 6000 in total). Do not send an empty field value either: `buildBossResultsEmbed()` shows "None" for empty bonuses or penalties.
@@ -114,7 +115,8 @@ Development, staging and production all use the same images. They are in the R2 
 - Deployed Workers are reachable only at their custom domain (`domains`). `workersDev` and `previewUrls` are off, so `workers.dev` URLs do not work. The Interactions Endpoint URL of each deployed Discord App, and the URL the game calls, must use the custom domain.
 - Only `staging` has its own Worker name, domain and database. **Deploying with any other mode replaces the production Worker**, so check the Worker name in the output of `cf deploy`.
 - `discord.config.ts` holds the non-secret IDs and public keys of the three Discord Apps. Tests bind the **development** app, as does any mode without an app of its own. Interactions sent by another app fail signature verification.
-- `DISCORD_BOT_TOKEN` is the only secret. Deploys upload it only when `--secrets-file` is given. Use the file of the same mode: the token must belong to the Discord App that the mode binds.
+- `DISCORD_BOT_TOKEN` is the only secret. Deploys upload it only when `--secrets-file` is given. Use the file of the same mode: the token must belong to the Discord App that the mode binds. The `.env` files are gitignored; `.env.example` lists the variables they need.
+- To reach the dev server through a hostname other than `localhost`, add it to `server.allowedHosts` in `vite.config.ts`, or Vite blocks the request. `zathria-development.danonienko.dev` is already there.
 - Tests load `.env.local`, so `env.DISCORD_BOT_TOKEN` is the real development token there. Do not let tests call the Discord API. `setupMocks()` blocks `fetch` (see [Tests](#tests)).
 - `registerCommands.ts` requires both `--mode` (which Discord App) and `--guild` (which server). It does not support global registration, and refuses an empty `--guild` because discord-hono would then register globally. The npm scripts hardcode both; production registers to a different server than development and staging. On any failure the script prints the error message and exits with `1`.
 
@@ -149,10 +151,11 @@ When an AI agent runs coverage, Vitest hides fully covered files from the termin
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every pull request, and on pushes to `staging` and `master`. It runs `npm run check`, `npm test` and `npm run deploy -- --dry-run`, which builds the Worker without uploading it. It uses a fake `DISCORD_BOT_TOKEN` and has no Cloudflare login, so none of these may need a real one. It does not deploy anything.
+`.github/workflows/ci.yml` runs on every pull request, and on pushes to `staging` (a branch that does not exist yet) and `master`. It runs `npm run check`, `npm test` and `npm run deploy -- --dry-run`, which builds the Worker without uploading it. It uses a fake `DISCORD_BOT_TOKEN` and has no Cloudflare login, so none of these may need a real one. It does not deploy anything.
 
 ## Working conventions
 
 - Commit only when the user asks. Split commits into self-contained changes and stage files by path, not with `git add -A`.
 - When `npm run check` reports formatting issues, run `npm run format` to fix them without asking. `check` stops at formatting issues, so run it again afterwards to get the lint and type results.
 - Change code with the editor tools (Edit/Write), not shell `sed` or heredocs, so the user can review diffs in VS Code.
+- Write paths in `.vscode/settings.json` with forward slashes, so they resolve on every system.
