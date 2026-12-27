@@ -11,7 +11,7 @@ Zathria is a single Cloudflare Worker, scaffolded with the Cloudflare CLI (`cf`)
 
 The two halves meet in the database: server managers pick a channel with the Discord `/configure` command, and `POST /roblox/boss-results` posts each boss result to every configured channel.
 
-The project is a work in progress, so expect gaps. For example, the game modes Elysium and ULTRADEFENSE have no image yet.
+The project is a work in progress, so expect gaps. For example, the game mode Elysium has no image yet.
 
 The code on `master` is a rewrite that shares no Git history with the earlier attempts. Those are kept only as the tags `archive/legacy-worker-v1`, `archive/legacy-worker-v1-development` and `archive/legacy-worker-v2`. Their layout, names and scripts differ, so do not assume anything from them applies here.
 
@@ -19,24 +19,25 @@ The code on `master` is a rewrite that shares no Git history with the earlier at
 
 The toolchain is Vite+ (`vp`, which wraps Vite, Vitest, Oxlint and Oxfmt) plus the `cf` CLI.
 
-| Task                    | Command                                                                       |
-| ----------------------- | ----------------------------------------------------------------------------- |
-| Dev server              | `npm run dev`                                                                 |
-| Build                   | `npm run build`                                                               |
-| Deploy to staging       | `npm run deploy -- --mode=staging --secrets-file=.env.staging`                |
-| Deploy to production    | `npm run deploy -- --secrets-file=.env.production`                            |
-| Format, lint, typecheck | `npm run check` (add fixes with `npx vp check --fix`)                         |
-| Typecheck only          | `npm run typecheck`                                                           |
-| Lint only               | `npx vp lint`                                                                 |
-| Format                  | `npm run format`                                                              |
-| All tests               | `npm test` (runs once; `npx vp test watch` to watch)                          |
-| One test file           | `npx vp test test/<path>.test.ts`                                             |
-| Tests by name           | `npx vp test -t "<regex>"`                                                    |
-| Test coverage           | `npx vp test --coverage` (HTML report in `.vitest/coverage/`)                 |
-| Register slash commands | `npm run register-commands:<mode>` (`development`, `staging` or `production`) |
-| Lint SQL migrations     | `npm run lint:sql` (needs `uv` installed)                                     |
-| Create a migration      | `npx cf d1 migrations create <message>`                                       |
-| Migrate the local D1    | `npx cf d1 migrations apply <database id> --local`                            |
+| Task                    | Command                                                         |
+| ----------------------- | --------------------------------------------------------------- |
+| Dev server              | `npm run dev`                                                   |
+| Build                   | `npm run build`                                                 |
+| Deploy to staging       | `npm run deploy -- --mode=staging --secrets-file=.env.staging`  |
+| Deploy to production    | `npm run deploy -- --secrets-file=.env.production`              |
+| Format, lint, typecheck | `npm run check` (add fixes with `npx vp check --fix`)           |
+| Typecheck only          | `npm run typecheck`                                             |
+| Lint only               | `npx vp lint`                                                   |
+| Format                  | `npm run format`                                                |
+| All tests               | `npm test` (runs once; `npx vp test watch` to watch)            |
+| One test file           | `npx vp test test/<path>.test.ts`                               |
+| Tests by name           | `npx vp test -t "<regex>"`                                      |
+| Test coverage           | `npx vp test --coverage` (HTML report in `.vitest/coverage/`)   |
+| Register slash commands | `npm run register-commands:<mode>` (`development` or `staging`) |
+| Register in production  | `npm run register-commands:production -- --guild=<server id>`   |
+| Lint SQL migrations     | `npm run lint:sql` (needs `uv` installed)                       |
+| Create a migration      | `npx cf d1 migrations create <message>`                         |
+| Migrate the local D1    | `npx cf d1 migrations apply <database id> --local`              |
 
 - `vp <name>` runs a built-in command; `vp run <name>` runs a `package.json` script.
 - To find a `cf` command, use `npx cf cli search "<task>"` rather than walking nested `--help`. For Cloudflare docs, use `npx cf docs search "<question>"`. Keep queries anonymous (no IDs, names or domains).
@@ -129,7 +130,7 @@ Development, staging and production all use the same images. They are in the R2 
 - When adding a secret, declare it in `cloudflare.config.ts`, and add it to `.env.example`, to every `.env` file and, with a fake value, to `ci.yml`.
 - To reach the dev server through a hostname other than `localhost`, add it to `server.allowedHosts` in `vite.config.ts`, or Vite blocks the request. `zathria-development.danonienko.dev` is already there.
 - Tests load `.env.local`, so `env.DISCORD_BOT_TOKEN` is the real development token there. Do not let tests call the Discord API. `setupMocks()` blocks `fetch` (see [Tests](#tests)).
-- `registerCommands.ts` requires both `--mode` (which Discord App) and `--guild` (which server). It does not support global registration, and refuses an empty `--guild` because discord-hono would then register globally. The npm scripts hardcode both; production registers to a different server than development and staging. On any failure the script prints the error message and exits with `1`.
+- `registerCommands.ts` requires both `--mode` (which Discord App) and `--guild` (which server). It does not support global registration, and refuses an empty `--guild` because discord-hono would then register globally. The npm scripts for development and staging hardcode both, with the same server. The production script hardcodes only `--mode`, so that the server is chosen on each run: pass it with `-- --guild=<server id>`. On any failure the script prints the error message and exits with `1`.
 
 ### Imports
 
@@ -164,14 +165,24 @@ When an AI agent runs coverage, Vitest hides fully covered files from the termin
 
 Changes move from a feature branch to `development`, then `staging`, then `master`, through pull requests. Merge `development` into `staging` and `staging` into `master` with a merge commit, not a squash, so the branches keep a shared history.
 
+The first release is tagged `v1.0.0`, on the commit that merged `staging` into `master`. The user creates tags and GitHub releases by hand, after the production deploy succeeds, so that the tags are signed (and annotated) with their own key. Do not automate this in CI, which cannot sign with that key. Pushing a tag does not deploy anything.
+
 `.github/workflows/ci.yml` has two jobs:
 
-- `verify` runs on every pull request, and on pushes to `staging` and `master`. It runs `npm run check`, `npm test` and `npm run deploy -- --dry-run`, which builds the Worker without uploading it. It uses fake values for both secrets and has no Cloudflare login, so none of these may need real ones.
+- `verify` runs on every pull request, and on pushes to `staging` and `master`. It runs `npm run check`, `npm test` and `npm run deploy -- --dry-run` for both `staging` and `production`, which builds the Worker without uploading it. It uses fake values for both secrets and has no Cloudflare login, so none of these may need real ones.
 - `deploy` runs after `verify` passes, only on pushes. `staging` deploys to staging and `master` to production. It applies the D1 migrations, then deploys the Worker. Its database IDs are copied from `cloudflare.config.ts`, so change them in both.
 
 `deploy` uses the GitHub secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. It does not have the Worker's own secrets: they stay on Cloudflare between deploys. A deploy fails if a secret declared in `cloudflare.config.ts` is not set on the Worker, so before merging a new secret, deploy it by hand once with `--secrets-file`. It also fails if the Worker's configuration was changed in the Cloudflare dashboard, so change it in `cloudflare.config.ts` instead. CI does not register slash commands.
 
 `.github/workflows/branch-policy.yml` fails pull requests into `master` that do not come from `staging`. It runs from the copy on `master`, so changes to it take effect only once they are there.
+
+GitHub rulesets protect `staging` and `master`. They are set on GitHub, not in this repository, so read them with `gh api "repos/{owner}/{repo}/rulesets"`. Change them only when the user asks.
+
+- `Protected` covers both branches. It requires a pull request merged with a merge commit, signed commits, and a passing `verify` check. Nobody can bypass it, so never push to these branches directly.
+- `Release Path` covers `master`. It requires the `Only staging can merge into master` check.
+- `Release Owner` covers `master`. It blocks every update, except pull requests merged by a repository admin.
+
+The required checks are matched by job name. When renaming the `verify` job or the job in `branch-policy.yml`, update the ruleset too, or pull requests wait forever for a check that never runs.
 
 ## Working conventions
 

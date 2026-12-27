@@ -53,7 +53,7 @@ const GAME_MODES: Record<GameMode, string | undefined> = {
 	"Combo Mad Catharsis": "cmc.png",
 	Custom: "custom.png",
 	Elysium: undefined,
-	ULTRADEFENSE: undefined,
+	ULTRADEFENSE: "ultradefense.png",
 };
 
 export function getGameModeImage(mode: GameMode): string | undefined {
