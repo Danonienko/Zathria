@@ -151,7 +151,7 @@ When an AI agent runs coverage, Vitest hides fully covered files from the termin
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every pull request, and on pushes to `staging` (a branch that does not exist yet) and `master`. It runs `npm run check`, `npm test` and `npm run deploy -- --dry-run`, which builds the Worker without uploading it. It uses a fake `DISCORD_BOT_TOKEN` and has no Cloudflare login, so none of these may need a real one. It does not deploy anything.
+`.github/workflows/ci.yml` runs on every pull request, and on pushes to `staging` and `master`. It runs `npm run check`, `npm test` and `npm run deploy -- --dry-run`, which builds the Worker without uploading it. It uses a fake `DISCORD_BOT_TOKEN` and has no Cloudflare login, so none of these may need a real one. It does not deploy anything.
 
 ## Working conventions
 
