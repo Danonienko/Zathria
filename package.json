@@ -18,7 +18,7 @@
 		"typecheck": "cf workers types && vp check --no-fmt --no-lint",
 		"register-commands:development": "node --env-file=.env.local scripts/registerCommands.ts --mode=development --guild=1468676752912945186",
 		"register-commands:staging": "node --env-file=.env.staging scripts/registerCommands.ts --mode=staging --guild=1468676752912945186",
-		"register-commands:production": "node --env-file=.env.production scripts/registerCommands.ts --mode=production --guild=584891032202772517"
+		"register-commands:production": "node --env-file=.env.production scripts/registerCommands.ts --mode=production"
 	},
 	"dependencies": {
 		"@hono/swagger-ui": "^0.6.3",
