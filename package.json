@@ -28,7 +28,7 @@
 	},
 	"dependencies": {
 		"discord-hono": "^0.23.0",
-		"hono": "^4.13.23",
+		"hono": "^4.13.28",
 		"http-status-codes": "^2.3.0",
 		"zod": "^4.6.7"
 	},
