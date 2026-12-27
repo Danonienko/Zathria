@@ -25,6 +25,7 @@ jobs:
     env:
       # The tests only need a value to exist. Never put a real token here.
       DISCORD_BOT_TOKEN: fake-token
+      ROBLOX_API_KEY: fake-key
       CF_SEND_TELEMETRY: "false"
 
     steps:

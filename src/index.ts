@@ -3,12 +3,20 @@ import { StatusCodes } from "http-status-codes";
 
 import Discord from "#discord/index.ts";
 import createRouter from "#lib/createRouter.ts";
+import { authenticateRoblox } from "#roblox/Authentication.ts";
 
 import bossResults from "./roblox/routes/boss-results/index.ts";
 
 const app = createRouter();
 
 //#region OpenAPI
+app.openAPIRegistry.registerComponent("securitySchemes", "RobloxApiKey", {
+	type: "http",
+	scheme: "bearer",
+});
+
+app.use("/roblox/*", authenticateRoblox);
+
 app.route("/roblox", bossResults);
 
 app.doc31("/openapi.json", {

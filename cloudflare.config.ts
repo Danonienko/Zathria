@@ -18,6 +18,7 @@ export default defineConfig((context) => {
 				DISCORD_BOT_TOKEN: bindings.secret(),
 				DISCORD_APP_ID: bindings.text(app.id),
 				DISCORD_APP_PUBLIC_KEY: bindings.text(app.publicKey),
+				ROBLOX_API_KEY: bindings.secret(),
 				DATABASE: bindings.d1(
 					isStaging
 						? { name: "zathria-staging", id: "60448275-1157-45c9-9187-ee9b2879fb1a" }
