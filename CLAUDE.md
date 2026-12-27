@@ -165,11 +165,11 @@ When an AI agent runs coverage, Vitest hides fully covered files from the termin
 
 Changes move from a feature branch to `development`, then `staging`, then `master`, through pull requests. Merge `development` into `staging` and `staging` into `master` with a merge commit, not a squash, so the branches keep a shared history.
 
-The first release is tagged `v1.0.0`, on the commit that merged `staging` into `master`. The tag is signed and annotated. CI does not create tags, and pushing one does not deploy anything.
+The first release is tagged `v1.0.0`, on the commit that merged `staging` into `master`. The user creates tags and GitHub releases by hand, after the production deploy succeeds, so that the tags are signed (and annotated) with their own key. Do not automate this in CI, which cannot sign with that key. Pushing a tag does not deploy anything.
 
 `.github/workflows/ci.yml` has two jobs:
 
-- `verify` runs on every pull request, and on pushes to `staging` and `master`. It runs `npm run check`, `npm test` and `npm run deploy -- --dry-run`, which builds the Worker without uploading it. It uses fake values for both secrets and has no Cloudflare login, so none of these may need real ones.
+- `verify` runs on every pull request, and on pushes to `staging` and `master`. It runs `npm run check`, `npm test` and `npm run deploy -- --dry-run` for both `staging` and `production`, which builds the Worker without uploading it. It uses fake values for both secrets and has no Cloudflare login, so none of these may need real ones.
 - `deploy` runs after `verify` passes, only on pushes. `staging` deploys to staging and `master` to production. It applies the D1 migrations, then deploys the Worker. Its database IDs are copied from `cloudflare.config.ts`, so change them in both.
 
 `deploy` uses the GitHub secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. It does not have the Worker's own secrets: they stay on Cloudflare between deploys. A deploy fails if a secret declared in `cloudflare.config.ts` is not set on the Worker, so before merging a new secret, deploy it by hand once with `--secrets-file`. It also fails if the Worker's configuration was changed in the Cloudflare dashboard, so change it in `cloudflare.config.ts` instead. CI does not register slash commands.
