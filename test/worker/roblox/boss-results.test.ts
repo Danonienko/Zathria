@@ -11,6 +11,7 @@ import { breakDatabase, consoleError, fetchMock, setupMocks } from "../helpers.t
 
 const BOSS_RESULTS_URL = "https://example.com/roblox/boss-results";
 const BOT_TOKEN = "test-token";
+const API_KEY = "test-api-key";
 
 const RESULTS: BossResults = {
 	BossName: "Extremis",
@@ -47,11 +48,24 @@ beforeEach(async () => {
 	fetchMock.mockImplementation(async () => Response.json({}));
 });
 
-/** Calls the Worker with a fake bot token bound in place of the real one. */
-async function post(body: string, contentType = "application/json") {
+/**
+ * Calls the Worker with a fake bot token and API key bound in place of the real ones.
+ *
+ * Sends the right API key by default. Set `authorization` to `null` to leave the header out.
+ */
+async function post(
+	body: string,
+	{
+		contentType = "application/json",
+		authorization = `Bearer ${API_KEY}`,
+	}: { contentType?: string; authorization?: string | null } = {}
+) {
+	const headers = new Headers({ "content-type": contentType });
+	if (authorization !== null) headers.set("authorization", authorization);
+
 	return app.fetch(
-		new Request(BOSS_RESULTS_URL, { method: "POST", headers: { "content-type": contentType }, body }),
-		{ ...env, DISCORD_BOT_TOKEN: BOT_TOKEN },
+		new Request(BOSS_RESULTS_URL, { method: "POST", headers, body }),
+		{ ...env, DISCORD_BOT_TOKEN: BOT_TOKEN, ROBLOX_API_KEY: API_KEY },
 		createExecutionContext()
 	);
 }
@@ -194,10 +208,28 @@ describe("rejecting a request", () => {
 		{ name: "malformed JSON", status: 400, body: "{", contentType: "application/json" },
 		{ name: "another content type", status: 415, body: JSON.stringify(RESULTS), contentType: "text/plain" },
 	])("returns $status as plain text for $name", async ({ status, body, contentType }) => {
-		const response = await post(body, contentType);
+		const response = await post(body, { contentType });
 
 		expect(response.status).toBe(status);
 		expect(response.headers.get("content-type")).toContain("text/plain");
 		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		{ name: "a missing API key", status: 401, authorization: null },
+		{ name: "a wrong API key", status: 401, authorization: "Bearer wrong-key" },
+		{ name: "an API key without the Bearer prefix", status: 400, authorization: API_KEY },
+	])("returns $status as plain text for $name", async ({ status, authorization }) => {
+		const response = await post(JSON.stringify(RESULTS), { authorization });
+
+		expect(response.status).toBe(status);
+		expect(response.headers.get("content-type")).toContain("text/plain");
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
+	it("checks the API key before the request body", async () => {
+		const response = await post("{}", { authorization: null });
+
+		expect(response.status).toBe(401);
 	});
 });

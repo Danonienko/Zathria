@@ -1,0 +1,33 @@
+name: Branch policy
+
+# GitHub has no setting for which branch a pull request may come from, so this check does it.
+on:
+  # Unlike `pull_request`, this runs the copy of this file that is on the default branch, so a
+  # pull request cannot edit the check to make itself pass. Never check out or run the pull
+  # request's code in this workflow, because this event can be given access to secrets.
+  pull_request_target:
+    branches: [master]
+    # `edited` covers a pull request whose target branch is changed to `master` later.
+    types: [opened, synchronize, reopened, edited]
+
+# This workflow does not need to touch the repository at all.
+permissions: {}
+
+jobs:
+  source-branch:
+    # The ruleset for `master` requires a check with this exact name. Update it too if you rename this.
+    name: Only staging can merge into master
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+
+    steps:
+      # The repository is compared too, because a fork can also have a branch named `staging`.
+      - name: Check the source branch
+        run: |
+          if [ "$SOURCE" != "$ALLOWED" ]; then
+            echo "::error::Pull requests into master must come from $ALLOWED, but this one comes from $SOURCE."
+            exit 1
+          fi
+        env:
+          SOURCE: ${{ github.event.pull_request.head.repo.full_name }}:${{ github.head_ref }}
+          ALLOWED: ${{ github.repository }}:staging
