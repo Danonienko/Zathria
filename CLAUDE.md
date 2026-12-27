@@ -11,7 +11,7 @@ Zathria is a single Cloudflare Worker, scaffolded with the Cloudflare CLI (`cf`)
 
 The two halves meet in the database: server managers pick a channel with the Discord `/configure` command, and `POST /roblox/boss-results` posts each boss result to every configured channel.
 
-The project is a work in progress, so expect stubs and `TODO` comments. For example, boss results are still sent as a plain test message: `buildBossResultsEmbed()` and the image helpers in `GameData.ts` exist, but the route does not use them yet.
+The project is a work in progress, so expect gaps. For example, the game modes Elysium and ULTRADEFENSE have no image yet.
 
 `worker-v3` is a rewrite. Earlier attempts are on the `master`, `development` and `worker-v2` branches; their layout, names and scripts differ, so do not assume anything from them applies here.
 
@@ -51,18 +51,32 @@ The toolchain is Vite+ (`vp`, which wraps Vite, Vitest, Oxlint and Oxfmt) plus t
 
 - **Roblox** routers are mounted under `/roblox` with `app.route()`. They are part of the OpenAPI document at `/openapi.json`, with Swagger UI at `/docs`.
 - **Discord** routes (`POST /discord/interactions`, `GET /discord/health`) forward the raw request to a separate discord-hono app through `Discord.fetch(c.req.raw, c.env, c.executionCtx)`. discord-hono verifies the signature and dispatches the interaction. These are plain Hono routes, so they are not in the OpenAPI document.
-- **Static files** in `public/` are deployed with the Worker and served from the root (`public/images/ranks/s.png` is `/images/ranks/s.png`). A request that matches a file never reaches the Worker code, so do not add files whose path matches a route.
+- `GET /` returns a plain text message that shows the Worker is running.
+- The Worker serves no static files. Images are on a separate CDN (see [Images](#images-cloudflare-r2)).
 
 ### OpenAPI routes (`src/lib/createRouter.ts`, `src/roblox/`)
 
 - Create every router with `createRouter()`, not `new OpenAPIHono()`. It types `Bindings` and installs the hook that turns validation failures into a `422` with the `ValidationErrorSchema` shape. Declare that `422` response on each route that validates input.
-- Routes go in `src/roblox/routes/` (`createRoute` plus `router.openapi(route, handler)`), schemas in `src/roblox/schemas/`. A route that needs helpers is a folder, such as `boss-results/`: `index.ts` exports the router, `Builders.ts` builds the Discord messages it sends, and `GameData.ts` maps ranks, game modes, bosses and branding to image URLs. Those URLs always point at the production Worker, even from staging.
+- Routes go in `src/roblox/routes/` (`createRoute` plus `router.openapi(route, handler)`), schemas in `src/roblox/schemas/`. A route that needs helpers is a folder, such as `boss-results/`: `index.ts` exports the router, `Builders.ts` builds the Discord messages it sends, and `GameData.ts` maps ranks, game modes, bosses and branding to image URLs.
 - Declare every status a route returns in its `responses`, including `500`. A route with a JSON body also returns `400` for malformed JSON and `415` for another `Content-Type`. Hono sends both as plain text, without calling the validation hook. For unexpected errors, log the error with `console.error` and return a fixed message, because D1's messages can expose table and column names.
 - To send Discord messages from a Roblox route, use `createRest(c.env.DISCORD_BOT_TOKEN)` from discord-hono. Send to several channels with `Promise.allSettled`, so one failure does not stop the rest. Then check for both rejected promises and responses that are not `ok`, because `rest()` does not throw when Discord returns an error status.
 - Import `z` from `@hono/zod-openapi`, not `zod`, so `.openapi("Name")` is available.
 - Keep `required: true` on request bodies.
 - Roblox payload fields are PascalCase (`BossName`, `TeamComposition`).
-- `Rank` and `GameMode` are enums (`RankSchema`, `GameModeSchema`), so a new rank or game mode in the game must be added there first, or its results are rejected with a `422`. `BossName` is a free string.
+- `Rank`, `GameMode` and `BossName` are enums (`RankSchema`, `GameModeSchema`, `BossNameSchema`) whose values must match the names the game sends exactly. Add a new rank, game mode or boss there and in `GameData.ts` before the game sends it, or its results are rejected with a `422`.
+- `Contribution` is a fraction from 0 to 1. The embed shows it as a percentage.
+- Discord rejects the whole message when an embed breaks one of its limits (4096 characters in the description, 1024 in a field value, 6000 in total). Do not send an empty field value either: `buildBossResultsEmbed()` shows "None" for empty bonuses or penalties.
+
+### Images (Cloudflare R2)
+
+Development, staging and production all use the same images. They are in the R2 bucket `zathria-assets`, served at `https://zathria-cdn.danonienko.dev` (`BASE_URL` in `GameData.ts`). The Worker only builds URLs, so it has no R2 binding.
+
+- Object keys are `<folder>/<file>.png`, where the folder is `bosses`, `branding`, `modes` or `ranks` (`modes/default.png`).
+- The images are not in this repository. The user keeps the originals elsewhere.
+- Upload an image before adding it to `GameData.ts`: `npx cf r2 objects put modes/<file>.png --bucket-name zathria-assets --file <path> --content-type image/png`. This changes the live bucket, so run it only when the user asks.
+- Do not overwrite an image, because Cloudflare and Discord may keep showing the cached one. Upload it under a new name and update `GameData.ts`.
+- Do not request the URL of an image before it is uploaded, because Cloudflare caches the `404` for a few minutes.
+- A game mode without an image is `undefined` in `GAME_MODES`, and the embed leaves the image out. Every rank and boss must have one.
 
 ### Discord App (`src/discord/`)
 
@@ -88,15 +102,16 @@ The toolchain is Vite+ (`vp`, which wraps Vite, Vitest, Oxlint and Oxfmt) plus t
 ### Configuration
 
 - `cloudflare.config.ts` replaces `wrangler.toml` and declares all bindings under `worker.env`. The global `Env` type is generated from it into `.cloudflare/types/` (gitignored) by `cf workers types`, which `check` and `typecheck` run first. Rerun one of them after changing bindings.
-- The config mode (`--mode`) picks the Worker name, database and Discord App. Builds and deploys default to `production`.
+- The config mode (`--mode`) picks the Worker name, domain, database and Discord App. Builds and deploys default to `production`.
 
-  | Mode          | Worker            | Database          | Discord App   | Bot token         |
-  | ------------- | ----------------- | ----------------- | ------------- | ----------------- |
-  | `development` | local (`cf dev`)  | local             | `development` | `.env.local`      |
-  | `staging`     | `zathria-staging` | `zathria-staging` | `staging`     | `.env.staging`    |
-  | `production`  | `zathria`         | `zathria`         | `production`  | `.env.production` |
+  | Mode          | Worker            | Domain                           | Database          | Discord App   | Bot token         |
+  | ------------- | ----------------- | -------------------------------- | ----------------- | ------------- | ----------------- |
+  | `development` | local (`cf dev`)  | local                            | local             | `development` | `.env.local`      |
+  | `staging`     | `zathria-staging` | `zathria-staging.danonienko.dev` | `zathria-staging` | `staging`     | `.env.staging`    |
+  | `production`  | `zathria`         | `zathria.danonienko.dev`         | `zathria`         | `production`  | `.env.production` |
 
-- Only `staging` has its own Worker name and database. **Deploying with any other mode replaces the production Worker**, so check the Worker name in the output of `cf deploy`.
+- Deployed Workers are reachable only at their custom domain (`domains`). `workersDev` and `previewUrls` are off, so `workers.dev` URLs do not work. The Interactions Endpoint URL of each deployed Discord App, and the URL the game calls, must use the custom domain.
+- Only `staging` has its own Worker name, domain and database. **Deploying with any other mode replaces the production Worker**, so check the Worker name in the output of `cf deploy`.
 - `discord.config.ts` holds the non-secret IDs and public keys of the three Discord Apps. Tests bind the **development** app, as does any mode without an app of its own. Interactions sent by another app fail signature verification.
 - `DISCORD_BOT_TOKEN` is the only secret. Deploys upload it only when `--secrets-file` is given. Use the file of the same mode: the token must belong to the Discord App that the mode binds.
 - Tests load `.env.local`, so `env.DISCORD_BOT_TOKEN` is the real development token there. Do not let tests call the Discord API. `setupMocks()` blocks `fetch` (see [Tests](#tests)).
@@ -127,9 +142,13 @@ If a package fails to load in a worker test (for example "Module not found" from
 
 On Windows, run tests from a path with an uppercase drive letter (`C:\`). From `c:\`, the `node` project fails with "Vitest failed to find the runner", while the `worker` project still passes.
 
-Coverage uses Istanbul because Cloudflare's docs list V8 coverage as unsupported, although it works with `@cloudflare/vitest-plugin` 1.13.0. Keep `@vitest/coverage-istanbul` at exactly the same version as `vitest`. Code that runs in a child process is not counted.
+Coverage uses Istanbul because Cloudflare's docs list V8 coverage as unsupported, although it works with `@cloudflare/vitest-plugin` 1.13.0. Keep `@vitest/coverage-istanbul` at exactly the same version as `vitest`. Code that runs in a child process is not counted, so the last line of `registerCommands.ts` has an `istanbul ignore` hint. Use such a hint only for code that a test runs in a way coverage cannot see, and keep the `-- @preserve` part, because comments without it can be stripped before coverage reads them.
 
 When an AI agent runs coverage, Vitest hides fully covered files from the terminal table (it turns on `skipFull`). A file in `src/` or `scripts/` that is missing from the table is therefore at 100%, not excluded. To see its numbers, add `--coverage.reporter=json-summary` and read `.vitest/coverage/coverage-summary.json`.
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every pull request, and on pushes to `staging` and `master`. It runs `npm run check`, `npm test` and `npm run deploy -- --dry-run`, which builds the Worker without uploading it. It uses a fake `DISCORD_BOT_TOKEN` and has no Cloudflare login, so none of these may need a real one. It does not deploy anything.
 
 ## Working conventions
 
