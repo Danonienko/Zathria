@@ -1,18 +1,37 @@
 import { z } from "@hono/zod-openapi";
 
-export const RankSchema = z.enum(["Omega Plus", "Omega", "SSS", "SS", "S", "A", "B", "C", "D", "F"]);
+export const RankSchema = z.enum(["Omega Plus", "Omega", "SSS", "SS", "S", "A", "B", "C", "D", "F"]).openapi("Rank");
 
-export const GameModeSchema = z.enum([
-	"Casual",
-	"Normal",
-	"Legacy",
-	"Competitive",
-	"CMC",
-	"DMD",
-	"Hyperstyle Glory",
-	"Rush Hour",
-	"Custom",
-]);
+export const GameModeSchema = z
+	.enum([
+		"Casual",
+		"Default",
+		"Legacy",
+		"Competitive",
+		"Rush Hour",
+		"ULTRADEFENSE",
+		"Custom",
+		"Elysium",
+		"DEMONHUNTERS MUST DIE",
+		"Hyperstyle Glory",
+		"Combo Mad Catharsis",
+	])
+	.openapi("GameMode");
+
+export const BossNameSchema = z
+	.enum([
+		"Insert Tool Noob",
+		"Crazy Robloxian",
+		"Extremis",
+		"Giant Armored Noob",
+		"Aerial Nightmare",
+		"N.D.B.D. Captain",
+		"NX-1024",
+		"NF-2401",
+		"Viper Squadron",
+		"Sir Kadee",
+	])
+	.openapi("BossName");
 
 export const PlayerSchema = z
 	.object({
@@ -31,7 +50,7 @@ export const PlayerSchema = z
 
 const BossResultsSchema = z
 	.object({
-		BossName: z.string(),
+		BossName: BossNameSchema,
 		GameMode: GameModeSchema,
 		Rank: RankSchema,
 		Score: z.number(),
@@ -53,3 +72,4 @@ export type Player = z.infer<typeof PlayerSchema>;
 export type BossResults = z.infer<typeof BossResultsSchema>;
 export type Rank = z.infer<typeof RankSchema>;
 export type GameMode = z.infer<typeof GameModeSchema>;
+export type BossName = z.infer<typeof BossNameSchema>;

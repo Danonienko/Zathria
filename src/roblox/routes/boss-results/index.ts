@@ -6,6 +6,8 @@ import createRouter, { ValidationErrorSchema } from "#lib/createRouter.ts";
 import { getBossResultsChannels } from "#lib/database.ts";
 import BossResultsSchema from "#roblox/schemas/BossResultSchema.ts";
 
+import { buildBossResultsEmbed } from "./Builders.ts";
+
 const bossResults = createRouter();
 
 const postBossResults = createRoute({
@@ -84,13 +86,7 @@ bossResults.openapi(postBossResults, async (c) => {
 	const responses = await Promise.allSettled(
 		channels.map((channelId) =>
 			rest("POST", "/channels/{channel.id}/messages", [channelId], {
-				embeds: [/** TODO: Write an embed builder for boss results */],
-				content: [
-					"# Test Message",
-					`Boss Name: ${result.BossName}`,
-					`Rank: ${result.Rank}`,
-					`Score: ${result.Score}`,
-				].join("\n"),
+				embeds: [buildBossResultsEmbed(result)],
 			})
 		)
 	);

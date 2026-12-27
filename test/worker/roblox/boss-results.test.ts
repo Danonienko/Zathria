@@ -3,6 +3,7 @@ import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { setBossResultsChannel } from "#discord/features/Configure/Database.ts";
+import { getBrandingImage } from "#roblox/routes/boss-results/GameData.ts";
 import type { BossResults } from "#roblox/schemas/BossResultSchema.ts";
 
 import app from "../../../src/index.ts";
@@ -12,8 +13,8 @@ const BOSS_RESULTS_URL = "https://example.com/roblox/boss-results";
 const BOT_TOKEN = "test-token";
 
 const RESULTS: BossResults = {
-	BossName: "Test Boss",
-	GameMode: "Normal",
+	BossName: "Extremis",
+	GameMode: "Default",
 	Rank: "Omega Plus",
 	Score: 98765,
 	Time: "12:34",
@@ -59,6 +60,13 @@ function messagesUrl(channelId: string) {
 	return `https://discord.com/api/v10/channels/${channelId}/messages`;
 }
 
+/** Returns the embed of the first message sent to Discord. */
+async function sentEmbed() {
+	const body = fetchMock.mock.calls[0]?.[1]?.body;
+	const { embeds } = await new Response(body).json<{ embeds: Record<string, unknown>[] }>();
+	return embeds[0];
+}
+
 describe("sending to Discord", () => {
 	it("sends the results to the channel of every server", async () => {
 		await setBossResultsChannel(env.DATABASE, "guild-1", "101");
@@ -87,7 +95,32 @@ describe("sending to Discord", () => {
 		// Checks the whole body, so that it does not matter which part of the message has the values.
 		const message = fetchMock.mock.calls[0]?.[1]?.body;
 		expect(message).toContain(RESULTS.BossName);
-		expect(message).toContain(RESULTS.Rank);
+		// The message shows the rank only as an image and a color.
+		expect(message).toContain("/ranks/omega-plus.png");
+		expect(message).toContain(`"color":${0xfffffe}`);
+		expect(message).toContain("/modes/default.png");
+	});
+
+	it.each([
+		{ Bonuses: [], Penalties: ["Test Penalty"], values: ["None", "Test Penalty"] },
+		{ Bonuses: ["Test Bonus"], Penalties: [], values: ["Test Bonus", "None"] },
+	])("shows $values for the bonuses and penalties", async ({ Bonuses, Penalties, values }) => {
+		await setBossResultsChannel(env.DATABASE, "guild-1", "101");
+		await post(JSON.stringify({ ...RESULTS, Bonuses, Penalties }));
+
+		expect(await sentEmbed()).toHaveProperty("fields", [
+			expect.objectContaining({ name: "Bonuses", value: values[0] }),
+			expect.objectContaining({ name: "Penalties", value: values[1] }),
+		]);
+	});
+
+	it("leaves out the image of a game mode that has none", async () => {
+		await setBossResultsChannel(env.DATABASE, "guild-1", "101");
+		await post(JSON.stringify({ ...RESULTS, GameMode: "Elysium" }));
+
+		const embed = await sentEmbed();
+		expect(embed).toHaveProperty("thumbnail");
+		expect(embed).not.toHaveProperty("image");
 	});
 
 	it("sends nothing when no server has a channel", async () => {
@@ -128,6 +161,10 @@ describe("sending to Discord", () => {
 		expect(consoleError).toHaveBeenCalledExactlyOnceWith(error);
 		expect(fetchMock).not.toHaveBeenCalled();
 	});
+});
+
+it("returns the CDN URL of a branding image", () => {
+	expect(getBrandingImage("Discord Logo")).toBe("https://zathria-cdn.danonienko.dev/branding/2023-discord-logo.png");
 });
 
 describe("rejecting a request", () => {
