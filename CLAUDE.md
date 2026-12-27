@@ -19,24 +19,25 @@ The code on `master` is a rewrite that shares no Git history with the earlier at
 
 The toolchain is Vite+ (`vp`, which wraps Vite, Vitest, Oxlint and Oxfmt) plus the `cf` CLI.
 
-| Task                    | Command                                                                       |
-| ----------------------- | ----------------------------------------------------------------------------- |
-| Dev server              | `npm run dev`                                                                 |
-| Build                   | `npm run build`                                                               |
-| Deploy to staging       | `npm run deploy -- --mode=staging --secrets-file=.env.staging`                |
-| Deploy to production    | `npm run deploy -- --secrets-file=.env.production`                            |
-| Format, lint, typecheck | `npm run check` (add fixes with `npx vp check --fix`)                         |
-| Typecheck only          | `npm run typecheck`                                                           |
-| Lint only               | `npx vp lint`                                                                 |
-| Format                  | `npm run format`                                                              |
-| All tests               | `npm test` (runs once; `npx vp test watch` to watch)                          |
-| One test file           | `npx vp test test/<path>.test.ts`                                             |
-| Tests by name           | `npx vp test -t "<regex>"`                                                    |
-| Test coverage           | `npx vp test --coverage` (HTML report in `.vitest/coverage/`)                 |
-| Register slash commands | `npm run register-commands:<mode>` (`development`, `staging` or `production`) |
-| Lint SQL migrations     | `npm run lint:sql` (needs `uv` installed)                                     |
-| Create a migration      | `npx cf d1 migrations create <message>`                                       |
-| Migrate the local D1    | `npx cf d1 migrations apply <database id> --local`                            |
+| Task                    | Command                                                         |
+| ----------------------- | --------------------------------------------------------------- |
+| Dev server              | `npm run dev`                                                   |
+| Build                   | `npm run build`                                                 |
+| Deploy to staging       | `npm run deploy -- --mode=staging --secrets-file=.env.staging`  |
+| Deploy to production    | `npm run deploy -- --secrets-file=.env.production`              |
+| Format, lint, typecheck | `npm run check` (add fixes with `npx vp check --fix`)           |
+| Typecheck only          | `npm run typecheck`                                             |
+| Lint only               | `npx vp lint`                                                   |
+| Format                  | `npm run format`                                                |
+| All tests               | `npm test` (runs once; `npx vp test watch` to watch)            |
+| One test file           | `npx vp test test/<path>.test.ts`                               |
+| Tests by name           | `npx vp test -t "<regex>"`                                      |
+| Test coverage           | `npx vp test --coverage` (HTML report in `.vitest/coverage/`)   |
+| Register slash commands | `npm run register-commands:<mode>` (`development` or `staging`) |
+| Register in production  | `npm run register-commands:production -- --guild=<server id>`   |
+| Lint SQL migrations     | `npm run lint:sql` (needs `uv` installed)                       |
+| Create a migration      | `npx cf d1 migrations create <message>`                         |
+| Migrate the local D1    | `npx cf d1 migrations apply <database id> --local`              |
 
 - `vp <name>` runs a built-in command; `vp run <name>` runs a `package.json` script.
 - To find a `cf` command, use `npx cf cli search "<task>"` rather than walking nested `--help`. For Cloudflare docs, use `npx cf docs search "<question>"`. Keep queries anonymous (no IDs, names or domains).
@@ -129,7 +130,7 @@ Development, staging and production all use the same images. They are in the R2 
 - When adding a secret, declare it in `cloudflare.config.ts`, and add it to `.env.example`, to every `.env` file and, with a fake value, to `ci.yml`.
 - To reach the dev server through a hostname other than `localhost`, add it to `server.allowedHosts` in `vite.config.ts`, or Vite blocks the request. `zathria-development.danonienko.dev` is already there.
 - Tests load `.env.local`, so `env.DISCORD_BOT_TOKEN` is the real development token there. Do not let tests call the Discord API. `setupMocks()` blocks `fetch` (see [Tests](#tests)).
-- `registerCommands.ts` requires both `--mode` (which Discord App) and `--guild` (which server). It does not support global registration, and refuses an empty `--guild` because discord-hono would then register globally. The npm scripts hardcode both; production registers to a different server than development and staging. On any failure the script prints the error message and exits with `1`.
+- `registerCommands.ts` requires both `--mode` (which Discord App) and `--guild` (which server). It does not support global registration, and refuses an empty `--guild` because discord-hono would then register globally. The npm scripts for development and staging hardcode both, with the same server. The production script hardcodes only `--mode`, so that the server is chosen on each run: pass it with `-- --guild=<server id>`. On any failure the script prints the error message and exits with `1`.
 
 ### Imports
 
