@@ -49,9 +49,13 @@ jobs:
       - name: Run the tests
         run: npm test
 
-      # Builds the Worker without uploading it, so it needs no Cloudflare login.
-      - name: Check that the Worker builds
-        run: npm run deploy -- --dry-run
+      # These build the Worker without uploading it, so they need no Cloudflare login.
+      # Staging and production have different configurations, so check both.
+      - name: Check that the staging Worker builds
+        run: npm run deploy -- --dry-run --mode=staging
+
+      - name: Check that the production Worker builds
+        run: npm run deploy -- --dry-run --mode=production
 
   deploy:
     # Wait for `verify`, and do not run at all if it fails.
