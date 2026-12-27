@@ -16,6 +16,7 @@ const postBossResults = createRoute({
 	summary: "Post boss results to Discord",
 	description:
 		"Call this once when a boss fight ends. Sends the results to the boss results channel of every Discord server that has set one with `/configure`. Do not retry after a `200`, even if `failed` is above 0: channels that already received the results would get them again.",
+	security: [{ RobloxApiKey: [] }],
 	request: {
 		body: {
 			content: { "application/json": { schema: BossResultsSchema } },
@@ -60,12 +61,17 @@ const postBossResults = createRoute({
 		},
 
 		[StatusCodes.BAD_REQUEST]: {
-			description: "The request body is not valid JSON.",
+			description: "The request body is not valid JSON, or the `Authorization` header is not `Bearer <API key>`.",
 			content: { "text/plain": { schema: z.string() } },
 		},
 
 		[StatusCodes.UNSUPPORTED_MEDIA_TYPE]: {
 			description: "The `Content-Type` header is not `application/json`.",
+			content: { "text/plain": { schema: z.string() } },
+		},
+
+		[StatusCodes.UNAUTHORIZED]: {
+			description: "The API key is missing or wrong.",
 			content: { "text/plain": { schema: z.string() } },
 		},
 	},
