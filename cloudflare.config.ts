@@ -25,6 +25,9 @@ export default defineConfig((context) => {
 				),
 			},
 			observability: { logs: { enabled: true }, issues: { enabled: true }, traces: { enabled: true } },
+			domains: [isStaging ? "zathria-staging.danonienko.dev" : "zathria.danonienko.dev"],
+			workersDev: false,
+			previewUrls: false,
 		},
 	};
 });

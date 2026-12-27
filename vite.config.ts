@@ -10,10 +10,6 @@ export default defineConfig({
 	},
 
 	server: {
-		allowedHosts: [
-			"zathria.danonienko.dev",
-			"zathria.danonienko.workers.dev",
-			"zathria-staging.danonienko.workers.dev",
-		],
+		allowedHosts: ["zathria.danonienko.dev", "zathria-staging.danonienko.dev", "zathria-development.danonienko.dev"],
 	},
 });
