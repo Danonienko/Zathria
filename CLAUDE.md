@@ -106,7 +106,7 @@ Development, staging and production all use the same images. They are in the R2 
 - `guild_config` has one row per Discord server. Its setting columns are nullable, and `NULL` means the setting has not been configured.
 - The Worker's D1 database is bound as `DATABASE`. There are two deployed databases: `zathria-staging` for the `staging` mode, and `zathria` for production. `cf dev` and tests use local databases instead. Every mode except `staging` has the `zathria` ID, so use that ID to migrate the database of `cf dev`.
 - Change the schema only by adding a migration to `migrations/`. Never edit one that has been applied to a deployed database.
-- `cf d1 migrations apply` changes a **deployed** database unless `--local` is given, so run it without `--local` only when the user asks. It takes the database ID from `cloudflare.config.ts`, not its name. Each new migration has to be applied to both deployed databases, staging first.
+- `cf d1 migrations apply` changes a **deployed** database unless `--local` is given, so run it without `--local` only when the user asks. It takes the database ID from `cloudflare.config.ts`, not its name. CI applies new migrations to the deployed databases (see [Continuous integration and deployment](#continuous-integration-and-deployment)). They run just before the new code is deployed, so the old code must keep working on the new schema: to remove or rename a column, first deploy code that no longer uses it.
 - End every statement in a migration with a semicolon, including the last one, because `cf` appends its own `INSERT`. `.sqlfluff` enforces this.
 - D1 throws when a query fails, and `success` is always `true`. Handle errors with `try`/`catch`.
 
@@ -160,9 +160,18 @@ Coverage uses Istanbul because Cloudflare's docs list V8 coverage as unsupported
 
 When an AI agent runs coverage, Vitest hides fully covered files from the terminal table (it turns on `skipFull`). A file in `src/` or `scripts/` that is missing from the table is therefore at 100%, not excluded. To see its numbers, add `--coverage.reporter=json-summary` and read `.vitest/coverage/coverage-summary.json`.
 
-## Continuous integration
+## Continuous integration and deployment
 
-`.github/workflows/ci.yml` runs on every pull request, and on pushes to `staging` and `master`. It runs `npm run check`, `npm test` and `npm run deploy -- --dry-run`, which builds the Worker without uploading it. It uses fake values for both secrets and has no Cloudflare login, so none of these may need real ones. It does not deploy anything.
+Changes move from a feature branch to `development`, then `staging`, then `master`, through pull requests. Merge `development` into `staging` and `staging` into `master` with a merge commit, not a squash, so the branches keep a shared history.
+
+`.github/workflows/ci.yml` has two jobs:
+
+- `verify` runs on every pull request, and on pushes to `staging` and `master`. It runs `npm run check`, `npm test` and `npm run deploy -- --dry-run`, which builds the Worker without uploading it. It uses fake values for both secrets and has no Cloudflare login, so none of these may need real ones.
+- `deploy` runs after `verify` passes, only on pushes. `staging` deploys to staging and `master` to production. It applies the D1 migrations, then deploys the Worker. Its database IDs are copied from `cloudflare.config.ts`, so change them in both.
+
+`deploy` uses the GitHub secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. It does not have the Worker's own secrets: they stay on Cloudflare between deploys. A deploy fails if a secret declared in `cloudflare.config.ts` is not set on the Worker, so before merging a new secret, deploy it by hand once with `--secrets-file`. It also fails if the Worker's configuration was changed in the Cloudflare dashboard, so change it in `cloudflare.config.ts` instead. CI does not register slash commands.
+
+`.github/workflows/branch-policy.yml` fails pull requests into `master` that do not come from `staging`. It runs from the copy on `master`, so changes to it take effect only once they are there.
 
 ## Working conventions
 
