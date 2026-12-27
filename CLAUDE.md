@@ -49,7 +49,7 @@ The toolchain is Vite+ (`vp`, which wraps Vite, Vitest, Oxlint and Oxfmt) plus t
 
 `src/index.ts` is the Worker entrypoint: one root Hono app that mounts both halves.
 
-- **Roblox** routers are mounted under `/roblox` with `app.route()`. They are part of the OpenAPI document at `/openapi.json`, with Swagger UI at `/docs`.
+- **Roblox** routers are mounted under `/roblox` with `app.route()`. They are part of the OpenAPI document at `/openapi.json`, with Swagger UI at `/docs`. Every path under `/roblox` requires an API key (see [Authentication](#authentication-srcrobloxauthenticationts)).
 - **Discord** routes (`POST /discord/interactions`, `GET /discord/health`) forward the raw request to a separate discord-hono app through `Discord.fetch(c.req.raw, c.env, c.executionCtx)`. discord-hono verifies the signature and dispatches the interaction. These are plain Hono routes, so they are not in the OpenAPI document.
 - `GET /` returns a plain text message that shows the Worker is running.
 - The Worker serves no static files. Images are on a separate CDN (see [Images](#images-cloudflare-r2)).
@@ -58,7 +58,7 @@ The toolchain is Vite+ (`vp`, which wraps Vite, Vitest, Oxlint and Oxfmt) plus t
 
 - Create every router with `createRouter()`, not `new OpenAPIHono()`. It types `Bindings` and installs the hook that turns validation failures into a `422` with the `ValidationErrorSchema` shape. Declare that `422` response on each route that validates input.
 - Routes go in `src/roblox/routes/` (`createRoute` plus `router.openapi(route, handler)`), schemas in `src/roblox/schemas/`. A route that needs helpers is a folder, such as `boss-results/`: `index.ts` exports the router, `Builders.ts` builds the Discord messages it sends, and `GameData.ts` maps ranks, game modes, bosses and branding to image URLs, and ranks to embed colors.
-- Declare every status a route returns in its `responses`, including `500`. A route with a JSON body also returns `400` for malformed JSON and `415` for another `Content-Type`. Hono sends both as plain text, without calling the validation hook. For unexpected errors, log the error with `console.error` and return a fixed message, because D1's messages can expose table and column names.
+- Declare every status a route returns in its `responses`, including `500` and the `401` and `400` of the API key check. A route with a JSON body also returns `400` for malformed JSON and `415` for another `Content-Type`. Hono sends both as plain text, without calling the validation hook. For unexpected errors, log the error with `console.error` and return a fixed message, because D1's messages can expose table and column names.
 - To send Discord messages from a Roblox route, use `createRest(c.env.DISCORD_BOT_TOKEN)` from discord-hono. Send to several channels with `Promise.allSettled`, so one failure does not stop the rest. Then check for both rejected promises and responses that are not `ok`, because `rest()` does not throw when Discord returns an error status.
 - Import `z` from `@hono/zod-openapi`, not `zod`, so `.openapi("Name")` is available.
 - Keep `required: true` on request bodies.
@@ -68,6 +68,15 @@ The toolchain is Vite+ (`vp`, which wraps Vite, Vitest, Oxlint and Oxfmt) plus t
 - The game sends percentages as decimals (`0.33` for 33%), such as a player's `Contribution`. Multiply them by 100 to display them.
 - A team in the game has at most 8 players, so `TeamComposition` never has more. The schema does not enforce this. A full team fits well within Discord's description limit.
 - Discord rejects the whole message when an embed breaks one of its limits (4096 characters in the description, 1024 in a field value, 6000 in total). Do not send an empty field value either: `buildBossResultsEmbed()` shows "None" for empty bonuses or penalties.
+
+### Authentication (`src/roblox/Authentication.ts`)
+
+The game sends `Authorization: Bearer <ROBLOX_API_KEY>` with every request. `authenticateRoblox`, built on Hono's `bearerAuth`, checks it.
+
+- `src/index.ts` applies it to `/roblox/*`, so new Roblox routes are protected without extra code. Keep that `app.use()` above every `app.route("/roblox", ...)`, because Hono runs handlers in the order they are registered.
+- `security: [{ RobloxApiKey: [] }]` in `createRoute` only documents the key and protects nothing. Add it to every Roblox route. The name must match the security scheme registered in `src/index.ts`.
+- The key is checked before the request is validated. A missing or wrong key returns `401`, and a header that is not `Bearer <key>` returns `400`, both as plain text.
+- Import `timingSafeEqual` from `hono/utils/buffer`. The one in `node:crypto` does not accept strings, and throws when the lengths differ.
 
 ### Images (Cloudflare R2)
 
@@ -97,7 +106,7 @@ Development, staging and production all use the same images. They are in the R2 
 - `guild_config` has one row per Discord server. Its setting columns are nullable, and `NULL` means the setting has not been configured.
 - The Worker's D1 database is bound as `DATABASE`. There are two deployed databases: `zathria-staging` for the `staging` mode, and `zathria` for production. `cf dev` and tests use local databases instead. Every mode except `staging` has the `zathria` ID, so use that ID to migrate the database of `cf dev`.
 - Change the schema only by adding a migration to `migrations/`. Never edit one that has been applied to a deployed database.
-- `cf d1 migrations apply` changes a **deployed** database unless `--local` is given, so run it without `--local` only when the user asks. It takes the database ID from `cloudflare.config.ts`, not its name. Each new migration has to be applied to both deployed databases, staging first.
+- `cf d1 migrations apply` changes a **deployed** database unless `--local` is given, so run it without `--local` only when the user asks. It takes the database ID from `cloudflare.config.ts`, not its name. CI applies new migrations to the deployed databases (see [Continuous integration and deployment](#continuous-integration-and-deployment)). They run just before the new code is deployed, so the old code must keep working on the new schema: to remove or rename a column, first deploy code that no longer uses it.
 - End every statement in a migration with a semicolon, including the last one, because `cf` appends its own `INSERT`. `.sqlfluff` enforces this.
 - D1 throws when a query fails, and `success` is always `true`. Handle errors with `try`/`catch`.
 
@@ -106,7 +115,7 @@ Development, staging and production all use the same images. They are in the R2 
 - `cloudflare.config.ts` replaces `wrangler.toml` and declares all bindings under `worker.env`. The global `Env` type is generated from it into `.cloudflare/types/` (gitignored) by `cf workers types`, which `check` and `typecheck` run first. Rerun one of them after changing bindings.
 - The config mode (`--mode`) picks the Worker name, domain, database and Discord App. Builds and deploys default to `production`.
 
-  | Mode          | Worker            | Domain                           | Database          | Discord App   | Bot token         |
+  | Mode          | Worker            | Domain                           | Database          | Discord App   | Secrets           |
   | ------------- | ----------------- | -------------------------------- | ----------------- | ------------- | ----------------- |
   | `development` | local (`cf dev`)  | local                            | local             | `development` | `.env.local`      |
   | `staging`     | `zathria-staging` | `zathria-staging.danonienko.dev` | `zathria-staging` | `staging`     | `.env.staging`    |
@@ -115,7 +124,9 @@ Development, staging and production all use the same images. They are in the R2 
 - Deployed Workers are reachable only at their custom domain (`domains`). `workersDev` and `previewUrls` are off, so `workers.dev` URLs do not work. The Interactions Endpoint URL of each deployed Discord App, and the URL the game calls, must use the custom domain.
 - Only `staging` has its own Worker name, domain and database. **Deploying with any other mode replaces the production Worker**, so check the Worker name in the output of `cf deploy`.
 - `discord.config.ts` holds the non-secret IDs and public keys of the three Discord Apps. Tests bind the **development** app, as does any mode without an app of its own. Interactions sent by another app fail signature verification.
-- `DISCORD_BOT_TOKEN` is the only secret. Deploys upload it only when `--secrets-file` is given. Use the file of the same mode: the token must belong to the Discord App that the mode binds. The `.env` files are gitignored; `.env.example` lists the variables they need.
+- There are two secrets: `DISCORD_BOT_TOKEN` and `ROBLOX_API_KEY`. Deploys upload them only when `--secrets-file` is given. Use the file of the same mode: the token must belong to the Discord App that the mode binds, and each mode has its own API key. The `.env` files are gitignored; `.env.example` lists the variables they need.
+- `ROBLOX_API_KEY` must be the same key that the game sends to that Worker, or every Roblox request is rejected with a `401`. If the secret is not set at all, they fail with a `500`.
+- When adding a secret, declare it in `cloudflare.config.ts`, and add it to `.env.example`, to every `.env` file and, with a fake value, to `ci.yml`.
 - To reach the dev server through a hostname other than `localhost`, add it to `server.allowedHosts` in `vite.config.ts`, or Vite blocks the request. `zathria-development.danonienko.dev` is already there.
 - Tests load `.env.local`, so `env.DISCORD_BOT_TOKEN` is the real development token there. Do not let tests call the Discord API. `setupMocks()` blocks `fetch` (see [Tests](#tests)).
 - `registerCommands.ts` requires both `--mode` (which Discord App) and `--guild` (which server). It does not support global registration, and refuses an empty `--guild` because discord-hono would then register globally. The npm scripts hardcode both; production registers to a different server than development and staging. On any failure the script prints the error message and exits with `1`.
@@ -134,7 +145,7 @@ Development, staging and production all use the same images. They are in the R2 
 Shared helpers for worker tests are in `test/worker/helpers.ts`. Call `setupMocks()` at the top of every file whose code can send requests: it blocks `fetch` and captures `console.error`. Assert on the `fetchMock` and `consoleError` it exports. `breakDatabase()` makes every query throw.
 
 - **Discord** tests are in `test/worker/discord/`, with one file per feature in `features/`. Call `setupDiscordTests()` from its `helpers.ts` at the top of each file (it includes `setupMocks()`), and run commands with `runCommand(Name.command, options)`. For components, or commands that need fields such as `guild_id`, pass the whole interaction to `interact()` (see `Configure.test.ts`). Use discord-hono's own helpers where they fit instead of writing new ones; some, such as `testCommandRequestBodyJson`, are missing from its docs, so check `node_modules/discord-hono/dist/index.d.mts`.
-- **Roblox** tests are in `test/worker/roblox/`, with one file per route. If the route sends Discord messages, bind a fake `DISCORD_BOT_TOKEN` (see `boss-results.test.ts`).
+- **Roblox** tests are in `test/worker/roblox/`, with one file per route. Bind a fake `ROBLOX_API_KEY` and send it in the `Authorization` header, or every request returns `401`. If the route sends Discord messages, bind a fake `DISCORD_BOT_TOKEN` too. See `post()` in `boss-results.test.ts`.
 - `test/worker/openapi.test.ts` lists every path in the OpenAPI document, so update it when adding a Roblox route.
 
 Worker tests use a local D1 database. The setup file `test/worker/applyMigrations.ts` applies everything in `migrations/` to it, so new migrations need no test changes. Each test file gets its own database, but tests in the same file share it, so delete the rows they create between tests. Keep `remoteBindings: false` in `vitest.config.ts`: it stops tests from reaching a deployed database.
@@ -149,9 +160,18 @@ Coverage uses Istanbul because Cloudflare's docs list V8 coverage as unsupported
 
 When an AI agent runs coverage, Vitest hides fully covered files from the terminal table (it turns on `skipFull`). A file in `src/` or `scripts/` that is missing from the table is therefore at 100%, not excluded. To see its numbers, add `--coverage.reporter=json-summary` and read `.vitest/coverage/coverage-summary.json`.
 
-## Continuous integration
+## Continuous integration and deployment
 
-`.github/workflows/ci.yml` runs on every pull request, and on pushes to `staging` and `master`. It runs `npm run check`, `npm test` and `npm run deploy -- --dry-run`, which builds the Worker without uploading it. It uses a fake `DISCORD_BOT_TOKEN` and has no Cloudflare login, so none of these may need a real one. It does not deploy anything.
+Changes move from a feature branch to `development`, then `staging`, then `master`, through pull requests. Merge `development` into `staging` and `staging` into `master` with a merge commit, not a squash, so the branches keep a shared history.
+
+`.github/workflows/ci.yml` has two jobs:
+
+- `verify` runs on every pull request, and on pushes to `staging` and `master`. It runs `npm run check`, `npm test` and `npm run deploy -- --dry-run`, which builds the Worker without uploading it. It uses fake values for both secrets and has no Cloudflare login, so none of these may need real ones.
+- `deploy` runs after `verify` passes, only on pushes. `staging` deploys to staging and `master` to production. It applies the D1 migrations, then deploys the Worker. Its database IDs are copied from `cloudflare.config.ts`, so change them in both.
+
+`deploy` uses the GitHub secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. It does not have the Worker's own secrets: they stay on Cloudflare between deploys. A deploy fails if a secret declared in `cloudflare.config.ts` is not set on the Worker, so before merging a new secret, deploy it by hand once with `--secrets-file`. It also fails if the Worker's configuration was changed in the Cloudflare dashboard, so change it in `cloudflare.config.ts` instead. CI does not register slash commands.
+
+`.github/workflows/branch-policy.yml` fails pull requests into `master` that do not come from `staging`. It runs from the copy on `master`, so changes to it take effect only once they are there.
 
 ## Working conventions
 

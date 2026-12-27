@@ -9,6 +9,15 @@ it("documents the Roblox routes, but not the Discord ones", async () => {
 	expect(Object.keys(paths)).toEqual(["/roblox/boss-results"]);
 });
 
+it("documents the API key that the Roblox routes require", async () => {
+	const response = await exports.default.fetch(new Request("https://example.com/openapi.json"));
+
+	await expect(response.json()).resolves.toMatchObject({
+		components: { securitySchemes: { RobloxApiKey: { type: "http", scheme: "bearer" } } },
+		paths: { "/roblox/boss-results": { post: { security: [{ RobloxApiKey: [] }] } } },
+	});
+});
+
 it("serves Swagger UI for the OpenAPI document", async () => {
 	const response = await exports.default.fetch(new Request("https://example.com/docs"));
 

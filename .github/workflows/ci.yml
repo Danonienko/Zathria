@@ -25,6 +25,7 @@ jobs:
     env:
       # The tests only need a value to exist. Never put a real token here.
       DISCORD_BOT_TOKEN: fake-token
+      ROBLOX_API_KEY: fake-key
       CF_SEND_TELEMETRY: "false"
 
     steps:
@@ -51,3 +52,47 @@ jobs:
       # Builds the Worker without uploading it, so it needs no Cloudflare login.
       - name: Check that the Worker builds
         run: npm run deploy -- --dry-run
+
+  deploy:
+    # Wait for `verify`, and do not run at all if it fails.
+    needs: verify
+    # Never deploy from a pull request, only after its merge.
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    env:
+      # `master` deploys to production. Anything else falls back to staging, the safe choice.
+      MODE: ${{ github.ref_name == 'master' && 'production' || 'staging' }}
+      # The same database IDs as in cloudflare.config.ts.
+      DATABASE_ID: ${{ github.ref_name == 'master' && 'f7fd6e61-8314-416d-82cd-07f1376362a0' || '60448275-1157-45c9-9187-ee9b2879fb1a' }}
+      CF_SEND_TELEMETRY: "false"
+
+    steps:
+      # Every job gets its own empty machine, so nothing is left over from `verify`.
+      - name: Check out the code
+        uses: actions/checkout@v6
+
+      - name: Install Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Only the steps that need the Cloudflare token get it, so `npm ci` cannot read it.
+      # Migrations come first, so the new code never runs on the old schema.
+      - name: Apply the database migrations
+        run: npx cf d1 migrations apply "$DATABASE_ID"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      # No --secrets-file: the Worker keeps the secrets that are already on Cloudflare.
+      - name: Deploy the Worker
+        run: npm run deploy -- --mode="$MODE" --message="$GITHUB_SHA"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
