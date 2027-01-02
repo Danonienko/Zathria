@@ -96,7 +96,7 @@ Development, staging and production all use the same images. They are in the R2 
 
 - `init.ts` creates the shared discord-hono `factory`. Build all commands, components and modals from it so they are typed against `Env`.
 - `features/` groups code by feature, not by handler type. A feature is a single file (`ping.ts`), or a folder (`configure/`) that keeps its command, components, modals and database queries together. A folder's `index.ts` exports an array of its handlers.
-- Name new files and folders in camelCase (`defender/datastore.ts`). The user plans to rename the PascalCase ones.
+- Name new files and folders in camelCase (`defender/datastore.ts`).
 - `features/index.ts` collects the handlers of every feature in one array. A handler must be in that array to work: the Worker's `.loader(...)` loads all of it, and `scripts/registerCommands.ts` registers the commands in it (`factory.getCommands()` skips the rest).
 - Adding a command or changing its definition (name, description, options) also requires re-registering it with Discord. Handler-only changes do not.
 - Command and option names must be lowercase (`roblox_id`). discord-hono does not check this, so only the registration fails.
@@ -163,7 +163,7 @@ Development, staging and production all use the same images. They are in the R2 
 
 Shared helpers for worker tests are in `test/worker/helpers.ts`. Call `setupMocks()` at the top of every file whose code can send requests: it blocks `fetch` and captures `console.error`. Assert on the `fetchMock` and `consoleError` it exports. `breakDatabase()` makes every query throw.
 
-- **Discord** tests are in `test/worker/discord/`, with one file per feature in `features/`. Call `setupDiscordTests()` from its `helpers.ts` at the top of each file (it includes `setupMocks()`), and run commands with `runCommand(Name.command, options)`. For components, or commands that need fields such as `guild_id`, pass the whole interaction to `interact()` (see `Configure.test.ts`). When a command calls both Roblox and Discord, make `fetchMock` answer by URL (see `mockRoblox()` in `defender.test.ts`). Use discord-hono's own helpers where they fit instead of writing new ones; some, such as `testCommandRequestBodyJson`, are missing from its docs, so check `node_modules/discord-hono/dist/index.d.mts`.
+- **Discord** tests are in `test/worker/discord/`, with one file per feature in `features/`. Call `setupDiscordTests()` from its `helpers.ts` at the top of each file (it includes `setupMocks()`), and run commands with `runCommand(Name.command, options)`. For components, or commands that need fields such as `guild_id`, pass the whole interaction to `interact()` (see `configure.test.ts`). When a command calls both Roblox and Discord, make `fetchMock` answer by URL (see `mockRoblox()` in `defender.test.ts`). Use discord-hono's own helpers where they fit instead of writing new ones; some, such as `testCommandRequestBodyJson`, are missing from its docs, so check `node_modules/discord-hono/dist/index.d.mts`.
 - **Roblox** tests are in `test/worker/roblox/`, with one file per route. Bind a fake `ROBLOX_API_KEY` and send it in the `Authorization` header, or every request returns `401`. If the route sends Discord messages, bind a fake `DISCORD_BOT_TOKEN` too. See `post()` in `boss-results.test.ts`.
 - `test/worker/openapi.test.ts` lists every path in the OpenAPI document, so update it when adding a Roblox route.
 
