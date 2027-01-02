@@ -3,7 +3,7 @@ import { StatusCodes } from "http-status-codes";
 
 import Discord from "#discord/index.ts";
 import createRouter from "#lib/createRouter.ts";
-import { authenticateRoblox } from "#roblox/Authentication.ts";
+import { authenticateRoblox } from "#roblox/authentication.ts";
 
 import bossResults from "./roblox/routes/boss-results/index.ts";
 

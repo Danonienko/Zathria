@@ -1,4 +1,4 @@
-import type { BossName, GameMode, Rank } from "#roblox/schemas/BossResultSchema.ts";
+import type { BossName, GameMode, Rank } from "#roblox/schemas/bossResultSchema.ts";
 
 const BASE_URL = "https://zathria-cdn.danonienko.dev";
 

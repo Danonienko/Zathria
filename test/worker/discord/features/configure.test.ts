@@ -3,9 +3,9 @@ import { ComponentType, InteractionResponseType, InteractionType, MessageFlags }
 import { testCommandRequestBodyJson } from "discord-hono";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
-import Configure from "#discord/features/Configure/Command.ts";
-import ConfigPanel from "#discord/features/Configure/ConfigPanel.ts";
-import { getBossResultsChannelId, setBossResultsChannel } from "#discord/features/Configure/Database.ts";
+import Configure from "#discord/features/configure/command.ts";
+import ConfigPanel from "#discord/features/configure/configPanel.ts";
+import { getBossResultsChannelId, setBossResultsChannel } from "#discord/features/configure/database.ts";
 
 import { breakDatabase } from "../../helpers.ts";
 import { consoleError, fetchMock, interact, setupDiscordTests } from "../helpers.ts";

@@ -4,9 +4,9 @@ import { StatusCodes } from "http-status-codes";
 
 import createRouter, { ValidationErrorSchema } from "#lib/createRouter.ts";
 import { getBossResultsChannels } from "#lib/database.ts";
-import BossResultsSchema from "#roblox/schemas/BossResultSchema.ts";
+import BossResultsSchema from "#roblox/schemas/bossResultSchema.ts";
 
-import { buildBossResultsEmbed } from "./Builders.ts";
+import { buildBossResultsEmbed } from "./builders.ts";
 
 const bossResults = createRouter();
 

@@ -60,19 +60,19 @@ The toolchain is Vite+ (`vp`, which wraps Vite, Vitest, Oxlint and Oxfmt) plus t
 ### OpenAPI routes (`src/lib/createRouter.ts`, `src/roblox/`)
 
 - Create every router with `createRouter()`, not `new OpenAPIHono()`. It types `Bindings` and installs the hook that turns validation failures into a `422` with the `ValidationErrorSchema` shape. Declare that `422` response on each route that validates input.
-- Routes go in `src/roblox/routes/` (`createRoute` plus `router.openapi(route, handler)`), schemas in `src/roblox/schemas/`. A route that needs helpers is a folder, such as `boss-results/`: `index.ts` exports the router, `Builders.ts` builds the Discord messages it sends, and `GameData.ts` maps ranks, game modes, bosses and branding to image URLs, and ranks to embed colors.
+- Routes go in `src/roblox/routes/` (`createRoute` plus `router.openapi(route, handler)`), schemas in `src/roblox/schemas/`. A route that needs helpers is a folder, such as `boss-results/`: `index.ts` exports the router, `builders.ts` builds the Discord messages it sends, and `gameData.ts` maps ranks, game modes, bosses and branding to image URLs, and ranks to embed colors.
 - Declare every status a route returns in its `responses`, including `500` and the `401` and `400` of the API key check. A route with a JSON body also returns `400` for malformed JSON and `415` for another `Content-Type`. Hono sends both as plain text, without calling the validation hook. For unexpected errors, log the error with `console.error` and return a fixed message, because D1's messages can expose table and column names.
 - To send Discord messages from a Roblox route, use `createRest(c.env.DISCORD_BOT_TOKEN)` from discord-hono. Send to several channels with `Promise.allSettled`, so one failure does not stop the rest. Then check for both rejected promises and responses that are not `ok`, because `rest()` does not throw when Discord returns an error status.
 - Import `z` from `@hono/zod-openapi`, not `zod`, so `.openapi("Name")` is available.
 - Keep `required: true` on request bodies.
 - Roblox payload fields are PascalCase (`BossName`, `TeamComposition`).
-- `Rank`, `GameMode` and `BossName` are enums (`RankSchema`, `GameModeSchema`, `BossNameSchema`) whose values must match the names the game sends exactly. Add a new rank, game mode or boss there and in `GameData.ts` before the game sends it, or its results are rejected with a `422`.
+- `Rank`, `GameMode` and `BossName` are enums (`RankSchema`, `GameModeSchema`, `BossNameSchema`) whose values must match the names the game sends exactly. Add a new rank, game mode or boss there and in `gameData.ts` before the game sends it, or its results are rejected with a `422`.
 - A new rank also needs a color in `RANK_COLORS`. Use `0xfffffe` for white, because Discord shows `0xffffff` as an embed without a color.
 - The game sends percentages as decimals (`0.33` for 33%), such as a player's `Contribution`. Multiply them by 100 to display them.
 - A team in the game has at most 8 players, so `TeamComposition` never has more. The schema does not enforce this. A full team fits well within Discord's description limit.
 - Discord rejects the whole message when an embed breaks one of its limits (4096 characters in the description, 1024 in a field value, 6000 in total). Do not send an empty field value either: `buildBossResultsEmbed()` shows "None" for empty bonuses or penalties.
 
-### Authentication (`src/roblox/Authentication.ts`)
+### Authentication (`src/roblox/authentication.ts`)
 
 The game sends `Authorization: Bearer <ROBLOX_API_KEY>` with every request. `authenticateRoblox`, built on Hono's `bearerAuth`, checks it.
 
@@ -83,19 +83,19 @@ The game sends `Authorization: Bearer <ROBLOX_API_KEY>` with every request. `aut
 
 ### Images (Cloudflare R2)
 
-Development, staging and production all use the same images. They are in the R2 bucket `zathria-assets`, served at `https://zathria-cdn.danonienko.dev` (`BASE_URL` in `GameData.ts`). The Worker only builds URLs, so it has no R2 binding.
+Development, staging and production all use the same images. They are in the R2 bucket `zathria-assets`, served at `https://zathria-cdn.danonienko.dev` (`BASE_URL` in `gameData.ts`). The Worker only builds URLs, so it has no R2 binding.
 
 - Object keys are `<folder>/<file>.png`, where the folder is `bosses`, `branding`, `modes` or `ranks` (`modes/default.png`).
 - The images are not in this repository. The user keeps the originals elsewhere.
-- Upload an image before adding it to `GameData.ts`: `npx cf r2 objects put modes/<file>.png --bucket-name zathria-assets --file <path> --content-type image/png`. This changes the live bucket, so run it only when the user asks.
-- Do not overwrite an image, because Cloudflare and Discord may keep showing the cached one. Upload it under a new name and update `GameData.ts`.
+- Upload an image before adding it to `gameData.ts`: `npx cf r2 objects put modes/<file>.png --bucket-name zathria-assets --file <path> --content-type image/png`. This changes the live bucket, so run it only when the user asks.
+- Do not overwrite an image, because Cloudflare and Discord may keep showing the cached one. Upload it under a new name and update `gameData.ts`.
 - Do not request the URL of an image before it is uploaded, because Cloudflare caches the `404` for a few minutes.
 - A game mode without an image is `undefined` in `GAME_MODES`, and the embed leaves the image out. Every rank and boss must have one.
 
 ### Discord App (`src/discord/`)
 
 - `init.ts` creates the shared discord-hono `factory`. Build all commands, components and modals from it so they are typed against `Env`.
-- `features/` groups code by feature, not by handler type. A feature is a single file (`Ping.ts`), or a folder (`Configure/`) that keeps its command, components, modals and database queries together. A folder's `index.ts` exports an array of its handlers.
+- `features/` groups code by feature, not by handler type. A feature is a single file (`ping.ts`), or a folder (`configure/`) that keeps its command, components, modals and database queries together. A folder's `index.ts` exports an array of its handlers.
 - Name new files and folders in camelCase (`defender/datastore.ts`). The user plans to rename the PascalCase ones.
 - `features/index.ts` collects the handlers of every feature in one array. A handler must be in that array to work: the Worker's `.loader(...)` loads all of it, and `scripts/registerCommands.ts` registers the commands in it (`factory.getCommands()` skips the rest).
 - Adding a command or changing its definition (name, description, options) also requires re-registering it with Discord. Handler-only changes do not.
@@ -120,7 +120,7 @@ Development, staging and production all use the same images. They are in the R2 
 
 ### Database (`migrations/`, `src/lib/database.ts`)
 
-- Queries used by one Discord feature go in that feature's folder (`Configure/Database.ts`). Queries used outside the Discord features go in `src/lib/database.ts`.
+- Queries used by one Discord feature go in that feature's folder (`configure/database.ts`). Queries used outside the Discord features go in `src/lib/database.ts`.
 - `guild_config` has one row per Discord server. Its setting columns are nullable, and `NULL` means the setting has not been configured.
 - The Worker's D1 database is bound as `DATABASE`. There are two deployed databases: `zathria-staging` for the `staging` mode, and `zathria` for production. `cf dev` and tests use local databases instead. Every mode except `staging` has the `zathria` ID, so use that ID to migrate the database of `cf dev`.
 - Change the schema only by adding a migration to `migrations/`. Never edit one that has been applied to a deployed database.

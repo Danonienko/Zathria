@@ -1,8 +1,8 @@
 import { makeEmbed, makeEmbedAuthor, makeEmbedField, makeEmbedFooter, makeEmbedImage } from "discord-hono";
 
-import type { BossResults } from "#roblox/schemas/BossResultSchema.ts";
+import type { BossResults } from "#roblox/schemas/bossResultSchema.ts";
 
-import { getBossImage, getBrandingImage, getGameModeImage, getRankColor, getRankImage } from "./GameData.ts";
+import { getBossImage, getBrandingImage, getGameModeImage, getRankColor, getRankImage } from "./gameData.ts";
 
 export function buildBossResultsEmbed(bossResults: BossResults) {
 	const embed = makeEmbed()
