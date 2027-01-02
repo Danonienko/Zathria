@@ -11,6 +11,8 @@ Zathria is a single Cloudflare Worker, scaffolded with the Cloudflare CLI (`cf`)
 
 The two halves meet in the database: server managers pick a channel with the Discord `/configure` command, and `POST /roblox/boss-results` posts each boss result to every configured channel.
 
+The Worker also calls Roblox itself: the Discord `/defender` command reads a player's saved data from the game's data store (see [Player data](#player-data-srcdiscordfeaturesdefender)).
+
 The project is a work in progress, so expect gaps. For example, the game mode Elysium has no image yet.
 
 The code on `master` is a rewrite that shares no Git history with the earlier attempts. Those are kept only as the tags `archive/legacy-worker-v1`, `archive/legacy-worker-v1-development` and `archive/legacy-worker-v2`. Their layout, names and scripts differ, so do not assume anything from them applies here.
@@ -94,12 +96,27 @@ Development, staging and production all use the same images. They are in the R2 
 
 - `init.ts` creates the shared discord-hono `factory`. Build all commands, components and modals from it so they are typed against `Env`.
 - `features/` groups code by feature, not by handler type. A feature is a single file (`Ping.ts`), or a folder (`Configure/`) that keeps its command, components, modals and database queries together. A folder's `index.ts` exports an array of its handlers.
+- Name new files and folders in camelCase (`defender/datastore.ts`). The user plans to rename the PascalCase ones.
 - `features/index.ts` collects the handlers of every feature in one array. A handler must be in that array to work: the Worker's `.loader(...)` loads all of it, and `scripts/registerCommands.ts` registers the commands in it (`factory.getCommands()` skips the rest).
 - Adding a command or changing its definition (name, description, options) also requires re-registering it with Discord. Handler-only changes do not.
+- Command and option names must be lowercase (`roblox_id`). discord-hono does not check this, so only the registration fails.
 - discord-hono's response methods are easy to mix up:
   - `c.res()` sends a new message. `c.update().res()` edits the message that the component is on.
   - Inside `resDefer()`, `c.res()` does nothing. Use `c.followup()`, which **edits** the original response: the deferred reply, or the component's message after `c.update().resDefer()`. To send another message there, call `c.rest("POST", $webhooks$_$_, ...)`.
   - `c.followup()` and `c.rest()` do not throw when Discord returns an error status.
+  - Call `c.flags("EPHEMERAL")` before `c.resDefer()`. The deferred response decides whether the reply is private, so a flag set later in the handler, after an `await`, has no effect on that.
+
+### Player data (`src/discord/features/defender/`)
+
+`/defender` reads a player's data from the game's Roblox data store through Roblox's Open Cloud API. `datastore.ts` sends the request and knows nothing about Discord. `schema.ts` validates the response. The command is unfinished: it replies with a fixed message instead of the data.
+
+- The entry key is `<Roblox user ID>-MAIN`, in capitals, in the default scope.
+- `ROBLOX_UNIVERSE_ID` and `ROBLOX_DATASTORE_NAME` are the same in every mode, so development and staging read the **live** player data. Only read from it, and give the Open Cloud key only the `universe-datastores.objects:read` permission.
+- `getDefenderData()` returns `null` when the entry does not exist or is deleted, and throws on any other failure.
+- The game saves some fields, such as `Career`, as JSON text inside a string. Wrap their schema in `jsonString()`.
+- Roblox saves an empty table as `[]`, even when it would otherwise be an object. Use `table()` for objects with any keys, which turns `[]` into `{}`.
+- The schema was written from the data of one experienced player. Keep fields optional unless the command cannot work without them, because one invalid field rejects the whole entry. Fields that are not in the schema are removed.
+- The full data is far longer than a Discord message can be, and describes a real player. Do not log it or commit it.
 
 ### Database (`migrations/`, `src/lib/database.ts`)
 
@@ -125,11 +142,12 @@ Development, staging and production all use the same images. They are in the R2 
 - Deployed Workers are reachable only at their custom domain (`domains`). `workersDev` and `previewUrls` are off, so `workers.dev` URLs do not work. The Interactions Endpoint URL of each deployed Discord App, and the URL the game calls, must use the custom domain.
 - Only `staging` has its own Worker name, domain and database. **Deploying with any other mode replaces the production Worker**, so check the Worker name in the output of `cf deploy`.
 - `discord.config.ts` holds the non-secret IDs and public keys of the three Discord Apps. Tests bind the **development** app, as does any mode without an app of its own. Interactions sent by another app fail signature verification.
-- There are two secrets: `DISCORD_BOT_TOKEN` and `ROBLOX_API_KEY`. Deploys upload them only when `--secrets-file` is given. Use the file of the same mode: the token must belong to the Discord App that the mode binds, and each mode has its own API key. The `.env` files are gitignored; `.env.example` lists the variables they need.
+- There are three secrets: `DISCORD_BOT_TOKEN`, `ROBLOX_API_KEY` and `ROBLOX_OPEN_CLOUD_KEY`. Deploys upload them only when `--secrets-file` is given. Use the file of the same mode: the token must belong to the Discord App that the mode binds, and each mode has its own API key. The `.env` files are gitignored; `.env.example` lists the variables they need.
 - `ROBLOX_API_KEY` must be the same key that the game sends to that Worker, or every Roblox request is rejected with a `401`. If the secret is not set at all, they fail with a `500`.
+- `ROBLOX_OPEN_CLOUD_KEY` goes the other way: the Worker sends it to Roblox to read the data store. It is created in Roblox's Creator Dashboard. Do not mix up the two.
 - When adding a secret, declare it in `cloudflare.config.ts`, and add it to `.env.example`, to every `.env` file and, with a fake value, to `ci.yml`.
 - To reach the dev server through a hostname other than `localhost`, add it to `server.allowedHosts` in `vite.config.ts`, or Vite blocks the request. `zathria-development.danonienko.dev` is already there.
-- Tests load `.env.local`, so `env.DISCORD_BOT_TOKEN` is the real development token there. Do not let tests call the Discord API. `setupMocks()` blocks `fetch` (see [Tests](#tests)).
+- Tests load `.env.local`, so `env.DISCORD_BOT_TOKEN` and `env.ROBLOX_OPEN_CLOUD_KEY` are the real development ones there. Do not let tests call the Discord or Roblox APIs, or print these values when they fail. `setupMocks()` blocks `fetch` (see [Tests](#tests)).
 - `registerCommands.ts` requires both `--mode` (which Discord App) and `--guild` (which server). It does not support global registration, and refuses an empty `--guild` because discord-hono would then register globally. The npm scripts for development and staging hardcode both, with the same server. The production script hardcodes only `--mode`, so that the server is chosen on each run: pass it with `-- --guild=<server id>`. On any failure the script prints the error message and exits with `1`.
 
 ### Imports
@@ -145,7 +163,7 @@ Development, staging and production all use the same images. They are in the R2 
 
 Shared helpers for worker tests are in `test/worker/helpers.ts`. Call `setupMocks()` at the top of every file whose code can send requests: it blocks `fetch` and captures `console.error`. Assert on the `fetchMock` and `consoleError` it exports. `breakDatabase()` makes every query throw.
 
-- **Discord** tests are in `test/worker/discord/`, with one file per feature in `features/`. Call `setupDiscordTests()` from its `helpers.ts` at the top of each file (it includes `setupMocks()`), and run commands with `runCommand(Name.command, options)`. For components, or commands that need fields such as `guild_id`, pass the whole interaction to `interact()` (see `Configure.test.ts`). Use discord-hono's own helpers where they fit instead of writing new ones; some, such as `testCommandRequestBodyJson`, are missing from its docs, so check `node_modules/discord-hono/dist/index.d.mts`.
+- **Discord** tests are in `test/worker/discord/`, with one file per feature in `features/`. Call `setupDiscordTests()` from its `helpers.ts` at the top of each file (it includes `setupMocks()`), and run commands with `runCommand(Name.command, options)`. For components, or commands that need fields such as `guild_id`, pass the whole interaction to `interact()` (see `Configure.test.ts`). When a command calls both Roblox and Discord, make `fetchMock` answer by URL (see `mockRoblox()` in `defender.test.ts`). Use discord-hono's own helpers where they fit instead of writing new ones; some, such as `testCommandRequestBodyJson`, are missing from its docs, so check `node_modules/discord-hono/dist/index.d.mts`.
 - **Roblox** tests are in `test/worker/roblox/`, with one file per route. Bind a fake `ROBLOX_API_KEY` and send it in the `Authorization` header, or every request returns `401`. If the route sends Discord messages, bind a fake `DISCORD_BOT_TOKEN` too. See `post()` in `boss-results.test.ts`.
 - `test/worker/openapi.test.ts` lists every path in the OpenAPI document, so update it when adding a Roblox route.
 
@@ -169,7 +187,7 @@ The first release is tagged `v1.0.0`, on the commit that merged `staging` into `
 
 `.github/workflows/ci.yml` has two jobs:
 
-- `verify` runs on every pull request, and on pushes to `staging` and `master`. It runs `npm run check`, `npm test` and `npm run deploy -- --dry-run` for both `staging` and `production`, which builds the Worker without uploading it. It uses fake values for both secrets and has no Cloudflare login, so none of these may need real ones.
+- `verify` runs on every pull request, and on pushes to `staging` and `master`. It runs `npm run check`, `npm test` and `npm run deploy -- --dry-run` for both `staging` and `production`, which builds the Worker without uploading it. It uses fake values for all secrets and has no Cloudflare login, so none of these may need real ones.
 - `deploy` runs after `verify` passes, only on pushes. `staging` deploys to staging and `master` to production. It applies the D1 migrations, then deploys the Worker. Its database IDs are copied from `cloudflare.config.ts`, so change them in both.
 
 `deploy` uses the GitHub secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. It does not have the Worker's own secrets: they stay on Cloudflare between deploys. A deploy fails if a secret declared in `cloudflare.config.ts` is not set on the Worker, so before merging a new secret, deploy it by hand once with `--secrets-file`. It also fails if the Worker's configuration was changed in the Cloudflare dashboard, so change it in `cloudflare.config.ts` instead. CI does not register slash commands.

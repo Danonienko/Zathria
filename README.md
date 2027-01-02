@@ -1,12 +1,12 @@
 # Zathria
 
-[![CI](https://github.com/Danonienko/Zathria/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/Danonienko/Zathria/actions/workflows/ci.yml)
+[![CI](https://github.com/Nostalgic-Proctors/Zathria/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/Nostalgic-Proctors/Zathria/actions/workflows/ci.yml)
 
-Zathria posts boss fight results from the Roblox experience **Defend the Statue** to Discord.
+Zathria posts boss fight results from the Roblox experience **Defend the Statue** to Discord. It can also look up a player's saved game data.
 
 It is a single [Cloudflare Worker](https://developers.cloudflare.com/workers/) with two halves:
 
-- A **Discord App** that server managers use to choose where the results go.
+- A **Discord App** that server managers use to choose where the results go, and that anyone can use to look up a player.
 - An **HTTP API** that the Roblox game servers call when a boss fight ends.
 
 ```mermaid
@@ -15,16 +15,21 @@ flowchart LR
     game[Roblox game server] -- "POST /roblox/boss-results" --> worker
     worker <--> db[(D1 database)]
     worker -- "Boss results" --> channels[Configured Discord channels]
+    user[Discord user] -- "/defender" --> worker
+    worker -- "Reads player data" --> store[(Roblox data store)]
 ```
 
 The project is a work in progress.
 
 ## Discord commands
 
-| Command      | What it does                                                                               |
-| ------------ | ------------------------------------------------------------------------------------------ |
-| `/configure` | Opens a panel to pick the boss results channel. Requires the **Manage Server** permission. |
-| `/ping`      | Replies with "Pong!".                                                                      |
+| Command      | What it does                                                                                                  |
+| ------------ | ------------------------------------------------------------------------------------------------------------- |
+| `/configure` | Opens a panel to pick the boss results channel. Requires the **Manage Server** permission.                    |
+| `/defender`  | Looks up a player's saved game data by Roblox user ID. In progress: it only says whether the player has data. |
+| `/ping`      | Replies with "Pong!".                                                                                         |
+
+`/defender` takes the player's `roblox_id`. Set the optional `ephemeral` to true to get a reply that only you can see.
 
 The bot needs permission to view the chosen channel, send messages and embed links in it.
 
@@ -99,17 +104,20 @@ Do not retry after a `200`, even if `failed` is above 0. Channels that already r
 1. Install the dependencies:
 
    ```sh
-   git clone https://github.com/Danonienko/Zathria.git
+   git clone https://github.com/Nostalgic-Proctors/Zathria.git
    cd Zathria
    npm ci
    ```
 
 2. Copy `.env.example` to `.env.local` and fill it in:
 
-   | Variable            | Value                                                  |
-   | ------------------- | ------------------------------------------------------ |
-   | `DISCORD_BOT_TOKEN` | The bot token of your Discord App                      |
-   | `ROBLOX_API_KEY`    | Any secret string. API requests must send the same one |
+   | Variable                | Value                                                                                |
+   | ----------------------- | ------------------------------------------------------------------------------------ |
+   | `DISCORD_BOT_TOKEN`     | The bot token of your Discord App                                                    |
+   | `ROBLOX_API_KEY`        | Any secret string. API requests must send the same one                               |
+   | `ROBLOX_OPEN_CLOUD_KEY` | A Roblox Open Cloud API key, which only `/defender` needs. Without one, use any text |
+
+   Create the Open Cloud key in the [Creator Dashboard](https://create.roblox.com/dashboard/credentials), with access to the experience and only the `universe-datastores.objects:read` permission. `/defender` reads the live data of real players, even in development.
 
 3. In `discord.config.ts`, replace the ID and public key of the `development` app with those of your own app. Keep this change out of your commits.
 
