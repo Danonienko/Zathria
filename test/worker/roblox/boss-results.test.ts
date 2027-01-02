@@ -2,9 +2,9 @@ import { createExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
-import { setBossResultsChannel } from "#discord/features/Configure/Database.ts";
-import { getBrandingImage } from "#roblox/routes/boss-results/GameData.ts";
-import type { BossResults } from "#roblox/schemas/BossResultSchema.ts";
+import { setBossResultsChannel } from "#discord/features/configure/database.ts";
+import { getBrandingImage } from "#roblox/routes/boss-results/gameData.ts";
+import type { BossResults } from "#roblox/schemas/bossResultSchema.ts";
 
 import app from "../../../src/index.ts";
 import { breakDatabase, consoleError, fetchMock, setupMocks } from "../helpers.ts";

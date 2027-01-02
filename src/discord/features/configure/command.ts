@@ -3,8 +3,8 @@ import { makeSlashCommand } from "discord-hono";
 
 import factory from "#discord/init.ts";
 
-import { renderConfigPanel } from "./ConfigPanel.ts";
-import { getBossResultsChannelId } from "./Database.ts";
+import { renderConfigPanel } from "./configPanel.ts";
+import { getBossResultsChannelId } from "./database.ts";
 
 export default factory.command(
 	makeSlashCommand("configure", "Change bot configuration").default_member_permissions(

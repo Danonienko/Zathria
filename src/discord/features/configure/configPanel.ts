@@ -3,7 +3,7 @@ import { makeActionRow, makeChannelSelect, makeContainer, makeTextDisplay } from
 
 import factory from "#discord/init.ts";
 
-import { setBossResultsChannel } from "./Database.ts";
+import { setBossResultsChannel } from "./database.ts";
 
 export interface BotConfig {
 	readonly BossResultsChannel?: string;

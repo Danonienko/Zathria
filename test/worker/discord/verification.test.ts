@@ -3,7 +3,7 @@ import { InteractionType } from "discord-api-types/v10";
 import { testCommandRequestBodyJson } from "discord-hono";
 import { expect, it } from "vite-plus/test";
 
-import Ping from "#discord/features/Ping.ts";
+import Ping from "#discord/features/ping.ts";
 
 import discordConfig from "../../../discord.config.ts";
 import { generateKeys, INTERACTIONS_URL, post, setupDiscordTests, signedHeaders } from "./helpers.ts";
