@@ -27,6 +27,7 @@ jobs:
       DISCORD_BOT_TOKEN: fake-token
       ROBLOX_API_KEY: fake-key
       CF_SEND_TELEMETRY: "false"
+      ROBLOX_OPEN_CLOUD_KEY: "fake-key"
 
     steps:
       # The machine starts empty, so download the code and install Node first.

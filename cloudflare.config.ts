@@ -19,6 +19,9 @@ export default defineConfig((context) => {
 				DISCORD_APP_ID: bindings.text(app.id),
 				DISCORD_APP_PUBLIC_KEY: bindings.text(app.publicKey),
 				ROBLOX_API_KEY: bindings.secret(),
+				ROBLOX_OPEN_CLOUD_KEY: bindings.secret(),
+				ROBLOX_UNIVERSE_ID: bindings.text("2640653293"),
+				ROBLOX_DATASTORE_NAME: bindings.text("Main Data 2"),
 				DATABASE: bindings.d1(
 					isStaging
 						? { name: "zathria-staging", id: "60448275-1157-45c9-9187-ee9b2879fb1a" }
